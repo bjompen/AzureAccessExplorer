@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Azure Access Explorer</title>
+<style>
+  :root {
+    --accent: #0f6cbd; --accent-bg: #e6f0fb; --border: #d6d9de; --muted: #616b78;
+    --bg: #f5f6f8; --hl: #fff4ce; --hl-border: #e8b400;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.4 "Segoe UI", system-ui, sans-serif; color: #1f2328; background: var(--bg); display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  .about-btn { width: 16px; height: 16px; margin-left: -10px; border: 1px solid #b8c4d0; border-radius: 50%; background: none; color: #8aa3bb; font: 600 10px/14px "Segoe UI", sans-serif; cursor: pointer; padding: 0; opacity: .6; align-self: center; }
+  .about-btn:hover { opacity: 1; color: var(--accent); border-color: var(--accent); }
+  .file-status { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #eceef1; color: var(--muted); }
+  .chip.ok { background: #dff6dd; color: #107c10; }
+  .hint { color: var(--muted); font-size: 12px; }
+  nav.tabs { display: flex; gap: 2px; padding: 0 16px; background: #fff; border-bottom: 1px solid var(--border); }
+  nav.tabs button { border: 0; background: none; padding: 10px 16px; cursor: pointer; font: inherit; border-bottom: 3px solid transparent; color: var(--muted); }
+  nav.tabs button.active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+  main { flex: 1; min-height: 0; }
+  .tab { display: none; height: 100%; }
+  .tab.active { display: flex; }
+  .split.active { display: grid; grid-template-columns: minmax(0, 1fr) 440px; grid-template-rows: auto minmax(0, 1fr); }
+  .split .help-bar { grid-column: 1 / -1; }
+  .help-bar { display: flex; padding: 6px 16px; border-bottom: 1px solid var(--border); background: #fff; }
+  .single .help-bar { margin: -12px -16px 12px; }
+  .help-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 4px; cursor: pointer; font: inherit; color: var(--accent); }
+  .help-btn:hover { text-decoration: underline; }
+  .help-btn .q { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
+  dialog.help { width: min(720px, 92vw); max-height: 85vh; border: 1px solid var(--border); border-radius: 8px; padding: 0; box-shadow: 0 8px 32px rgba(0,0,0,.25); }
+  dialog.help::backdrop { background: rgba(0,0,0,.35); }
+  dialog.help .help-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: #fff; }
+  dialog.help .help-head h2 { margin: 0; font-size: 17px; }
+  dialog.help .help-head button { border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); }
+  dialog.help .help-body { padding: 4px 16px 16px; }
+  dialog.help h3 { font-size: 14px; margin: 14px 0 4px; }
+  dialog.help p, dialog.help ul { margin: 4px 0; }
+  dialog.help ul { padding-left: 20px; }
+  .legend-hl { display: inline-block; padding: 0 6px; background: var(--hl); border: 1px solid var(--hl-border); border-radius: 4px; font-weight: 600; }
+  .legend-dim { opacity: .35; }
+  .legend-notice { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: #7c3aed; color: #fff; font-size: 13px; font-weight: 700; vertical-align: middle; }
+  .split .left { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 12px 16px; }
+  .split .details { width: 440px; flex-shrink: 0; border-left: 2px solid var(--border); padding: 12px 16px; overflow: auto; background: #fafbfc; display: flex; flex-direction: column; gap: 12px; }
+  .single { flex-direction: column; padding: 12px 16px; overflow: auto; }
+  .controls { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .controls label { display: flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
+  button.small { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--border); background: #fff; border-radius: 4px; cursor: pointer; }
+  hr.sep { border: 0; border-top: 1px solid var(--border); margin: 12px 0; width: 100%; }
+
+  .tree { flex: 1; overflow: auto; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 6px 0; }
+  .tree ul { list-style: none; margin: 0; padding-left: 18px; }
+  .tree > ul { padding-left: 6px; }
+  .tree li.collapsed > ul { display: none; }
+  .tree li.collapsed > .node .caret { transform: rotate(-90deg); }
+  .node { display: flex; align-items: center; gap: 6px; padding: 2px 6px; margin: 1px 4px 1px 0; border-radius: 4px; cursor: pointer; white-space: nowrap; border: 1px solid transparent; }
+  .node:hover { background: #f0f2f5; }
+  .node.selected { border-color: var(--accent); }
+  .caret { width: 14px; text-align: center; color: var(--muted); flex-shrink: 0; transition: transform .1s; }
+  .caret.leaf { visibility: hidden; }
+  .node .type { font-size: 11px; color: var(--muted); }
+  .tree.filtering .node.dim { opacity: .35; }
+  .tree.filtering .node.dim:hover { background: none; cursor: default; }
+  .node.hl { background: var(--hl); border-color: var(--hl-border); font-weight: 600; }
+  .node .highlight-notice { display: none; background: #7c3aed; color: #fff; border-radius: 50%; width: 18px; height: 18px; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex-shrink: 0; }
+  .tree li.collapsed > .node.has-highlight-descendant .highlight-notice { display: inline-flex; }
+  .tree.filtering li.collapsed > .node.has-highlight-descendant { opacity: 1; }
+  .empty { color: var(--muted); padding: 12px; font-style: italic; }
+
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .card.user-card { font-size: 13px; }
+  dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 0; }
+  dl.kv dt { color: var(--muted); }
+  dl.kv dd { margin: 0; word-break: break-all; }
+  .assignment { border-top: 1px solid #eceef1; padding-top: 8px; margin-top: 8px; }
+  .assignment:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+  .assignment .role { font-weight: 600; margin-bottom: 4px; }
+  code, .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; }
+  .badge { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; background: #eceef1; color: var(--muted); margin-left: 4px; }
+  .badge.Eligible { background: #ede3fb; color: #6b2fbf; }
+  .badge.Active { background: #fde7d9; color: #b6480f; }
+  .badge.Permanent { background: #dff6dd; color: #107c10; }
+
+  .combo { position: relative; width: 460px; max-width: 100%; }
+  .combo input { width: 100%; padding: 6px 28px 6px 8px; border: 1px solid var(--border); border-radius: 4px; font: inherit; }
+  .combo .clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 16px; }
+  .combo .list { position: absolute; z-index: 10; left: 0; right: 0; top: 100%; max-height: 340px; overflow: auto; background: #fff; border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.12); display: none; }
+  .combo.open .list { display: block; }
+  .combo .opt { padding: 5px 8px; cursor: pointer; }
+  .combo .opt small { display: block; color: var(--muted); }
+  .combo .opt.active, .combo .opt:hover { background: var(--accent-bg); }
+  a.user-link, a.role-link { color: var(--accent); text-decoration: none; }
+  a.user-link:hover, a.role-link:hover { text-decoration: underline; }
+  .combo .more { padding: 5px 8px; color: var(--muted); font-style: italic; }
+  select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; width: 460px; max-width: 100%; }
+
+  table.grid { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.grid th, table.grid td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #eceef1; vertical-align: top; }
+  table.grid th { background: #f6f7f9; position: sticky; top: 0; white-space: nowrap; }
+  table.grid th.sortable { cursor: pointer; user-select: none; }
+  table.grid th.sortable:hover { background: #eceef1; }
+  table.grid td.id { font-family: Consolas, monospace; font-size: 12px; word-break: break-all; }
+  .table-tools { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+  .table-tools input { padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; font: inherit; width: 240px; }
+  ul.perm { margin: 0; padding-left: 18px; font-family: Consolas, monospace; font-size: 12px; }
+  .perm-section { margin-top: 10px; }
+  .perm-section h4 { margin: 0 0 4px; font-size: 13px; }
+  .drop-overlay { position: fixed; inset: 0; background: rgba(15,108,189,.12); border: 3px dashed var(--accent); display: none; align-items: center; justify-content: center; font-size: 20px; color: var(--accent); z-index: 100; pointer-events: none; }
+  body.dragging .drop-overlay { display: flex; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Azure Access Explorer</h1>
+  <button type="button" class="about-btn" id="about-btn" title="About" aria-label="About">!</button>
+  <label class="small"><input type="file" id="file-input" accept=".csv" multiple></label>
+  <div class="file-status" id="file-status"></div>
+  <span class="hint">Load or drop the exported CSV files.</span>
+</header>
+<nav class="tabs">
+  <button data-tab="tab1" class="active">Per user access</button>
+  <button data-tab="tab2">Per resource access</button>
+  <button data-tab="tab3">Per user details</button>
+  <button data-tab="tab4">Roles</button>
+</nav>
+<main>
+  <section id="tab1" class="tab split active">
+    <div class="help-bar"><button class="help-btn" type="button" data-help="tab1"><span class="q">?</span>Help</button></div>
+    <div class="left">
+      <div class="controls"><div id="t1-combo"></div></div>
+      <div class="controls">
+        <label><input type="checkbox" id="t1-inherited" checked> Include inherited</label>
+        <label><input type="checkbox" id="t1-group" checked> Include group access</label>
+        <label title="Assignments that must be activated through PIM"><input type="checkbox" id="t1-eligible" checked> Include eligible</label>
+        <label title="Time-bound active assignments, such as an activated eligible role"><input type="checkbox" id="t1-active" checked> Include current active</label>
+        <button class="small" data-expand="t1">Expand all</button>
+        <button class="small" data-collapse="t1">Collapse all</button>
+      </div>
+      <div class="tree" id="t1-tree"></div>
+    </div>
+    <aside class="details">
+      <div class="card user-card"><h3>User</h3><div id="t1-user" class="empty">No user selected.</div></div>
+      <div class="card"><h3>Resource</h3><div id="t1-resource" class="empty">Select a resource.</div></div>
+      <div class="card"><h3>Access</h3><div id="t1-access" class="empty">Select a highlighted resource.</div></div>
+    </aside>
+  </section>
+
+  <section id="tab2" class="tab split">
+    <div class="help-bar"><button class="help-btn" type="button" data-help="tab2"><span class="q">?</span>Help</button></div>
+    <div class="left">
+      <div class="controls">
+        <label><input type="checkbox" id="t2-inherited" checked> Include inherited</label>
+        <button class="small" data-expand="t2">Expand all</button>
+        <button class="small" data-collapse="t2">Collapse all</button>
+      </div>
+      <div class="tree" id="t2-tree"></div>
+    </div>
+    <aside class="details">
+      <div class="card"><h3>Resource</h3><div id="t2-resource" class="empty">Select a resource.</div></div>
+      <div class="card"><h3>Access</h3><div id="t2-access" class="empty">Select a resource.</div></div>
+      <div><button class="small" id="t2-bicep" type="button" hidden>Export access as Bicep</button></div>
+    </aside>
+  </section>
+
+  <section id="tab3" class="tab single">
+    <div class="help-bar"><button class="help-btn" type="button" data-help="tab3"><span class="q">?</span>Help</button></div>
+    <div id="t3-combo"></div>
+    <hr class="sep">
+    <div class="card">
+      <h3>Access granted</h3>
+      <div class="table-tools">
+        <input type="search" id="t3-search" placeholder="Filter…">
+        <span class="hint" id="t3-count"></span>
+      </div>
+      <div id="t3-table" class="empty">Select a user.</div>
+    </div>
+  </section>
+
+  <section id="tab4" class="tab single">
+    <div class="help-bar"><button class="help-btn" type="button" data-help="tab4"><span class="q">?</span>Help</button></div>
+    <select id="t4-select"></select>
+    <hr class="sep">
+    <div class="card"><h3>Role</h3><div id="t4-role" class="empty">Select a role.</div></div>
+  </section>
+</main>
+<div class="drop-overlay">Drop CSV files to load</div>
+
+<dialog class="help" id="help-dialog" aria-labelledby="help-title">
+  <div class="help-head"><h2 id="help-title">Help</h2><button type="button" id="help-close" aria-label="Close help">×</button></div>
+  <div class="help-body" id="help-body"></div>
+</dialog>
+
+<template id="help-tab1" data-title="Help: Per user access">
+  <p>Shows every Azure resource a selected user can access, and how that access is granted.</p>
+  <h3>How to use</h3>
+  <ul>
+    <li>Type in the search box to find a user and select them. Only users with direct or group-based access to at least one resource are listed.</li>
+    <li>The <b>User</b> box on the right shows the selected user's details and direct group memberships.</li>
+    <li>Click a highlighted resource to show its details in <b>Resource</b> and how the user gets access in <b>Access</b>. This information stays until you select another resource.</li>
+    <li>In <b>Access</b>, each entry shows the role, whether it is direct or inherited from a higher scope, whether it is granted to the user directly or through a group, whether it is permanent, eligible or active with an end time, and any conditions. Click a role name to open it on the <b>Roles</b> tab.</li>
+    <li>Use <b>Expand all</b> / <b>Collapse all</b> to open or close the whole tree. Click the arrow or double-click a row to expand or collapse one level.</li>
+  </ul>
+  <h3>Filters</h3>
+  <ul>
+    <li><b>Include inherited</b>: include access inherited from a parent scope (management group, subscription or resource group). When unchecked, only assignments made directly on the resource count.</li>
+    <li><b>Include group access</b>: include access granted through group membership, including nested groups. When unchecked, only assignments made to the user count.</li>
+    <li><b>Include eligible</b>: include PIM eligible assignments that must be activated before use.</li>
+    <li><b>Include current active</b>: include time-bound active assignments (such as an activated eligible role) that have an end time.</li>
+  </ul>
+  <h3>Resource tree legend</h3>
+  <ul>
+    <li><span class="legend-hl">Highlighted</span> resources are those where the selected user has access matching the current filters.</li>
+    <li><span class="legend-dim">Dimmed</span> resources are those where the user has no matching access.</li>
+    <li><span class="legend-notice">!</span> on a collapsed item means there is a resource further down that branch where the user has <b>direct</b> (non-inherited) access. Expand the item to find it. Inherited access does not show this marker, because it would otherwise appear on almost every branch below an assignment.</li>
+    <li>The tree opens automatically down to the highest highlighted resources, but deeper levels stay collapsed.</li>
+  </ul>
+</template>
+
+<template id="help-tab2" data-title="Help: Per resource access">
+  <p>Shows who has access to a selected resource, management group, subscription or resource group.</p>
+  <h3>How to use</h3>
+  <ul>
+    <li>Click any item in the resource tree. <b>Resource</b> shows its name, ID and type, and <b>Access</b> lists every user, group or service principal with access, their roles and their object ID.</li>
+    <li>Eligible PIM roles are marked <i>(eligible)</i> in the Role column.</li>
+    <li>Click a user name to open it on the <b>Per user access</b> tab with that user selected.</li>
+    <li>Use <b>Expand all</b> / <b>Collapse all</b> to open or close the whole tree. Click the arrow or double-click a row to expand or collapse one level.</li>
+  </ul>
+  <h3>Include inherited</h3>
+  <ul>
+    <li><b>Checked</b> (default): the Access list includes assignments inherited from parent scopes. The tree has no highlights.</li>
+    <li><b>Unchecked</b>: the Access list only shows assignments made directly on the selected item, and every item with at least one direct assignment is highlighted. The tree is not expanded automatically.</li>
+  </ul>
+  <h3>Export as Bicep</h3>
+  <p>When <b>Include inherited</b> is unchecked and an item is selected, <b>Export access as Bicep</b> saves the direct role assignments as <code>&lt;resourceName&gt;-access.bicep</code>. The file header shows the deployment command to use. For individual resources, replace the <code>API-VERSION</code> placeholder with a valid API version before deploying. PIM eligible assignments and roles not found in the role export are listed as skipped comments. Time-limited active assignments are exported as permanent.</p>
+  <h3>Resource tree legend</h3>
+  <ul>
+    <li><span class="legend-hl">Highlighted</span> items (only when Include inherited is unchecked) have role assignments set directly on them.</li>
+    <li><span class="legend-notice">!</span> on a collapsed item means there is at least one highlighted item further down that branch. Expand the item to find it.</li>
+  </ul>
+</template>
+
+<template id="help-tab3" data-title="Help: Per user details">
+  <p>Lists every access granted to a single user across the whole Azure estate as a table.</p>
+  <h3>How to use</h3>
+  <ul>
+    <li>Type in the search box to find and select any user in the inventory.</li>
+    <li>The table shows resource name, type, ID, the role granted, whether the assignment is permanent, eligible or active, and whether it was granted directly to the user or through a group (Granted via).</li>
+    <li>Use the <b>Filter</b> box to show only rows containing the text you type, in any column.</li>
+    <li>Click a column header to sort by that column. Click it again to reverse the sort order.</li>
+  </ul>
+</template>
+
+<template id="help-tab4" data-title="Help: Roles">
+  <p>Shows what each Azure RBAC role definition allows, based on the role definition export.</p>
+  <h3>How to use</h3>
+  <ul>
+    <li>Pick a role in the drop-down. You can also open a role directly by clicking a role name in the Access box on <b>Per user access</b>.</li>
+    <li>The role box shows the name, ID, description, whether it is custom, and its assignable scopes.</li>
+    <li><b>Actions</b>: management-plane operations the role allows, for example creating or deleting resources. <b>NotActions</b> are removed from the allowed actions.</li>
+    <li><b>DataActions</b>: data-plane operations the role allows, for example reading blobs or secrets. <b>NotDataActions</b> are removed from the allowed data actions.</li>
+    <li><code>*</code> is a wildcard, so <code>Microsoft.Storage/*/read</code> allows every read operation in Microsoft.Storage.</li>
+  </ul>
+</template>
+
+<script>
+'use strict';
+
+const FILES = {
+  users:  { name: 'EntraUsers.csv',           detect: h => h.includes('UserPrincipalName') },
+  groups: { name: 'EntraGroups.csv',          detect: h => h.includes('GroupName') },
+  estate: { name: 'AzureEstate.csv',          detect: h => h.includes('RoleAssignments') },
+  roles:  { name: 'AzureRoleDefinitions.csv', detect: h => h.includes('DataActions') }
+};
+const raw = { users: null, groups: null, estate: null, roles: null };
+let M = null;
+
+// ---------- helpers ----------
+const $ = sel => document.querySelector(sel);
+const norm = id => (id || '').trim().replace(/\/+$/, '').toLowerCase();
+const splitList = s => (s || '').split(';').map(x => x.trim()).filter(Boolean);
+
+function el(tag, props, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c == null || c === false) continue;
+    e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return e;
+}
+
+function kv(pairs) {
+  return el('dl', { class: 'kv' }, pairs.filter(Boolean).map(([k, v]) => [el('dt', { text: k }), el('dd', null, v ?? '')]));
+}
+
+function show(container, ...content) {
+  container.classList.remove('empty');
+  container.replaceChildren(...content.flat());
+}
+
+function placeholder(container, text) {
+  container.classList.add('empty');
+  container.textContent = text;
+}
+
+function fmtDate(value) {
+  const d = new Date(value);
+  return isNaN(d) ? String(value) : d.toLocaleString();
+}
+
+// ---------- CSV ----------
+function parseCsv(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [], field = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false;
+      } else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else field += c;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  const [header, ...data] = rows.filter(r => r.length > 1 || r[0] !== '');
+  if (!header) return { header: [], records: [] };
+  return { header, records: data.map(r => Object.fromEntries(header.map((h, i) => [h, r[i] ?? '']))) };
+}
+
+function parseJsonArray(text) {
+  if (!text) return [];
+  try {
+    const v = JSON.parse(text);
+    return Array.isArray(v) ? v : (v ? [v] : []);
+  } catch { return []; }
+}
+
+// "Display Name (objectId);..." as written by Export-EntraGroup
+function parseRefs(text) {
+  return splitList(text).map(s => {
+    const m = s.match(/^(.*)\s\(([^()]+)\)$/);
+    return m ? { name: m[1], id: m[2] } : { name: s, id: s };
+  });
+}
+
+// ---------- loading ----------
+async function loadFiles(fileList) {
+  const unknown = [];
+  for (const f of fileList) {
+    const parsed = parseCsv(await f.text());
+    const kind = Object.keys(FILES).find(k => FILES[k].detect(parsed.header));
+    if (kind) raw[kind] = parsed.records; else unknown.push(f.name);
+  }
+  if (unknown.length) alert('Unrecognized file(s): ' + unknown.join(', '));
+  refresh();
+}
+
+async function tryAutoLoad() {
+  const embedded = document.getElementById('embedded-data');
+  if (embedded) {
+    const data = JSON.parse(embedded.textContent);
+    for (const [kind, f] of Object.entries(FILES)) if (data[f.name]) raw[kind] = parseCsv(data[f.name]).records;
+    return refresh();
+  }
+  await Promise.all(Object.entries(FILES).map(async ([kind, f]) => {
+    try {
+      const r = await fetch(f.name, { cache: 'no-store' });
+      if (r.ok) raw[kind] = parseCsv(await r.text()).records;
+    } catch { /* not served over http, or file missing */ }
+  }));
+  refresh();
+}
+
+// ---------- model ----------
+const TYPE_RANK = { ManagementGroup: 0, Subscription: 1, ResourceGroup: 2 };
+const typeRank = t => TYPE_RANK[t] ?? 3;
+const typeLabel = t => ({ ManagementGroup: 'Management group', ResourceGroup: 'Resource group' })[t] || t || 'Unknown';
+const typeIcon = t => ({ ManagementGroup: '🏢', Subscription: '🔑', ResourceGroup: '📁' })[t] || '📄';
+
+function buildModel() {
+  const users = new Map(), groups = new Map(), memberOf = new Map(), nodes = new Map(), roots = [], unique = new Map();
+
+  for (const u of raw.users || []) {
+    users.set(norm(u.ObjectId), {
+      key: norm(u.ObjectId), id: u.ObjectId, name: u.DisplayName || u.UserPrincipalName || u.ObjectId,
+      upn: u.UserPrincipalName, type: u.UserType, groupNames: splitList(u.GroupMemberships)
+    });
+  }
+  for (const g of raw.groups || []) {
+    groups.set(norm(g.ObjectId), { id: g.ObjectId, name: g.GroupName || g.ObjectId, members: parseRefs(g.Members), owners: parseRefs(g.Owners) });
+  }
+  for (const [gk, g] of groups) {
+    for (const m of g.members) {
+      const mk = norm(m.id);
+      if (!memberOf.has(mk)) memberOf.set(mk, new Set());
+      memberOf.get(mk).add(gk);
+    }
+  }
+
+  for (const r of raw.estate || []) {
+    const id = norm(r.Id);
+    if (!id || nodes.has(id)) continue;
+    const node = { id, rawId: r.Id, name: r.Name || r.Id, type: r.Type, parentKey: norm(r.ParentId), children: [], assignments: [] };
+    for (const a of parseJsonArray(r.RoleAssignments)) {
+      const item = {
+        principalKey: norm(a.ObjectId), principalId: a.ObjectId, principalType: a.ObjectType || '',
+        role: a.Role || '', scope: a.Scope || '', scopeKey: norm(a.Scope),
+        state: a.State || 'Active', endTime: a.EndTime || null, condition: a.Condition || null
+      };
+      item.kind = item.state === 'Eligible' ? 'Eligible' : (item.endTime ? 'Active' : 'Permanent');
+      const key = [item.principalKey, item.role, item.scopeKey, item.state].join('|');
+      if (!unique.has(key)) unique.set(key, item);
+      node.assignments.push({ ...item, inherited: item.scopeKey !== id });
+    }
+    nodes.set(id, node);
+  }
+  for (const n of nodes.values()) {
+    const parent = n.parentKey && n.parentKey !== n.id ? nodes.get(n.parentKey) : null;
+    if (parent) { n.parent = parent; parent.children.push(n); } else roots.push(n);
+  }
+  const byTypeAndName = (a, b) => typeRank(a.type) - typeRank(b.type) || a.name.localeCompare(b.name);
+  for (const n of nodes.values()) n.children.sort(byTypeAndName);
+  roots.sort(byTypeAndName);
+
+  M = { users, groups, memberOf, nodes, roots, assignments: [...unique.values()], principalCache: new Map(), unknownUsers: new Map() };
+
+  const assigned = new Set(M.assignments.map(a => a.principalKey));
+  M.usersWithAccess = [...users.values()].filter(u => [...principalsFor(u.key).keys()].some(p => assigned.has(p)));
+  for (const a of M.assignments) {
+    if (/^user$/i.test(a.principalType) && !users.has(a.principalKey) && !M.unknownUsers.has(a.principalKey)) {
+      const u = { key: a.principalKey, id: a.principalId, name: 'Unknown user', upn: '', type: '', groupNames: [] };
+      M.unknownUsers.set(u.key, u);
+      M.usersWithAccess.push(u);
+    }
+  }
+}
+
+// Map of principal key -> chain of group keys leading to it ([] = the user itself)
+function principalsFor(userKey) {
+  if (M.principalCache.has(userKey)) return M.principalCache.get(userKey);
+  const result = new Map([[userKey, []]]);
+  const queue = [userKey];
+  while (queue.length) {
+    const p = queue.shift();
+    for (const g of M.memberOf.get(p) || []) {
+      if (!result.has(g)) { result.set(g, [...result.get(p), g]); queue.push(g); }
+    }
+  }
+  M.principalCache.set(userKey, result);
+  return result;
+}
+
+const lookupUser = k => M.users.get(k) || M.unknownUsers.get(k);
+const groupName = k => M.groups.get(k)?.name || k;
+
+function principalName(a) {
+  return M.users.get(a.principalKey)?.name || M.groups.get(a.principalKey)?.name || `Unknown ${a.principalType || 'principal'}`;
+}
+
+function viaLabel(chain) {
+  if (!chain.length) return 'Directly to user';
+  const names = chain.map(groupName);
+  return chain.length === 1 ? `Group: ${names[0]}` : `Group: ${names.at(-1)} (nested: ${names.join(' → ')})`;
+}
+
+function kindLabel(a) {
+  if (a.kind === 'Permanent') return 'Permanent';
+  if (a.kind === 'Eligible') return a.endTime ? `Eligible (eligibility ends ${fmtDate(a.endTime)})` : 'Eligible (no end date)';
+  return `Active until ${fmtDate(a.endTime)}`;
+}
+
+function scopeName(a) {
+  const n = M.nodes.get(a.scopeKey);
+  if (n) return n.name;
+  return a.scopeKey === '' ? 'Root (/)' : a.scope.replace(/\/+$/, '').split('/').at(-1);
+}
+
+function scopeType(scope) {
+  const n = M.nodes.get(norm(scope));
+  if (n) return typeLabel(n.type);
+  const s = norm(scope);
+  if (s === '') return 'Root';
+  if (/\/managementgroups\/[^/]+$/.test(s)) return 'Management group';
+  if (/^\/subscriptions\/[^/]+$/.test(s)) return 'Subscription';
+  if (/\/resourcegroups\/[^/]+$/.test(s)) return 'Resource group';
+  const m = scope.match(/\/providers\/(.+)$/i);
+  if (!m) return 'Resource';
+  const parts = m[1].split('/');
+  return [parts[0], ...parts.slice(1).filter((_, i) => i % 2 === 0)].join('/');
+}
+
+// ---------- components ----------
+function createTree(container, onSelect) {
+  container.replaceChildren();
+  if (!M.roots.length) {
+    container.append(el('div', { class: 'empty', text: 'Load AzureEstate.csv to view the resource tree.' }));
+    return { rows: new Map(), select() {}, expandTo() {}, setAll() {}, refreshHighlights() {} };
+  }
+  const rows = new Map();
+  let selected = null;
+  const build = n => {
+    const caret = el('span', { class: 'caret' + (n.children.length ? '' : ' leaf'), text: '▾' });
+    const row = el('div', { class: 'node', title: n.rawId },
+      caret, el('span', { text: typeIcon(n.type) }), el('span', { text: n.name }), el('span', { class: 'type', text: typeLabel(n.type) }),
+      el('span', { class: 'highlight-notice', text: '!', role: 'img', 'aria-label': 'Highlighted resources inside this collapsed branch', title: 'Highlighted resources inside this collapsed branch' }));
+    const li = el('li', { class: n.type === 'ManagementGroup' ? null : 'collapsed' }, row);
+    caret.addEventListener('click', e => { e.stopPropagation(); li.classList.toggle('collapsed'); });
+    row.addEventListener('dblclick', () => li.classList.toggle('collapsed'));
+    row.addEventListener('click', () => onSelect(n));
+    rows.set(n.id, { row, li });
+    if (n.children.length) li.append(el('ul', null, n.children.map(build)));
+    return li;
+  };
+  container.append(el('ul', null, M.roots.map(build)));
+  return {
+    rows,
+    select(id) {
+      if (selected) rows.get(selected)?.row.classList.remove('selected');
+      selected = id;
+      if (id) rows.get(id)?.row.classList.add('selected');
+    },
+    expandTo(n) {
+      for (let p = n.parent; p; p = p.parent) rows.get(p.id).li.classList.remove('collapsed');
+    },
+    setAll(collapsed) {
+      for (const r of rows.values()) if (r.li.lastElementChild.tagName === 'UL') r.li.classList.toggle('collapsed', collapsed);
+    },
+    refreshHighlights(matches = n => rows.get(n.id).row.classList.contains('hl')) {
+      const visit = n => {
+        let descendantHighlighted = false;
+        for (const child of n.children) {
+          if (visit(child)) descendantHighlighted = true;
+        }
+        const { row } = rows.get(n.id);
+        row.classList.toggle('has-highlight-descendant', descendantHighlighted);
+        return descendantHighlighted || matches(n);
+      };
+      M.roots.forEach(visit);
+    }
+  };
+}
+
+function createCombo(host, placeholderText, onSelect) {
+  let items = [], filtered = [], active = -1, current = null;
+  const input = el('input', { type: 'text', placeholder: placeholderText, autocomplete: 'off', role: 'combobox' });
+  const list = el('div', { class: 'list', role: 'listbox' });
+  const clear = el('button', { class: 'clear', type: 'button', title: 'Clear', text: '×' });
+  const root = el('div', { class: 'combo' }, input, clear, list);
+  host.replaceChildren(root);
+
+  const render = query => {
+    const q = query.trim().toLowerCase();
+    filtered = items.filter(i => !q || i.search.includes(q));
+    const shown = filtered.slice(0, 200);
+    list.replaceChildren(...shown.map((it, idx) =>
+      el('div', { class: 'opt' + (idx === active ? ' active' : ''), onmousedown: e => { e.preventDefault(); pick(it); } },
+        it.label, it.sub ? el('small', { text: it.sub }) : null)));
+    if (filtered.length > shown.length) list.append(el('div', { class: 'more', text: `${filtered.length - shown.length} more – keep typing to narrow down` }));
+    if (!filtered.length) list.append(el('div', { class: 'more', text: items.length ? 'No matches' : 'No users loaded' }));
+    list.querySelector('.opt.active')?.scrollIntoView({ block: 'nearest' });
+  };
+  const pick = it => { current = it; input.value = it.label; root.classList.remove('open'); input.blur(); onSelect(it); };
+
+  input.addEventListener('focus', () => { active = -1; input.select(); render(''); root.classList.add('open'); });
+  input.addEventListener('input', () => { active = -1; render(input.value); root.classList.add('open'); });
+  input.addEventListener('blur', () => { root.classList.remove('open'); input.value = current ? current.label : ''; });
+  input.addEventListener('keydown', e => {
+    const max = Math.min(filtered.length, 200) - 1;
+    if (e.key === 'ArrowDown') { active = Math.min(active + 1, max); render(input.value); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { active = Math.max(active - 1, 0); render(input.value); e.preventDefault(); }
+    else if (e.key === 'Enter' && filtered.length) pick(filtered[Math.max(active, 0)]);
+    else if (e.key === 'Escape') input.blur();
+  });
+  clear.addEventListener('click', () => { current = null; input.value = ''; onSelect(null); });
+
+  return {
+    setItems(newItems) {
+      items = newItems.map(i => ({ ...i, search: `${i.label} ${i.sub || ''} ${i.id || ''}`.toLowerCase() }));
+      current = null;
+      input.value = '';
+    },
+    select(key) {
+      const it = items.find(i => i.key === key);
+      if (it) pick(it);
+      return !!it;
+    }
+  };
+}
+
+function userItems(list) {
+  return list.map(u => ({ key: u.key, id: u.id, label: u.name, sub: u.upn || u.id })).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+function resourceCard(container, n) {
+  show(container, kv([['Name', n.name], ['Resource ID', el('span', { class: 'mono', text: n.rawId })], ['Type', typeLabel(n.type)]]));
+}
+
+// ---------- Tab 1: per user access ----------
+const T1 = { tree: null, combo: null, user: null, principals: null };
+
+function t1Filters() {
+  return {
+    inherited: $('#t1-inherited').checked, group: $('#t1-group').checked,
+    eligible: $('#t1-eligible').checked, active: $('#t1-active').checked
+  };
+}
+
+function t1Matches(node, f = t1Filters()) {
+  return node.assignments.filter(a => {
+    const chain = T1.principals.get(a.principalKey);
+    return chain &&
+      (f.inherited || !a.inherited) &&
+      (f.group || chain.length === 0) &&
+      (f.eligible || a.kind !== 'Eligible') &&
+      (f.active || a.kind !== 'Active');
+  });
+}
+
+function t1Highlight() {
+  const treeEl = $('#t1-tree');
+  treeEl.classList.toggle('filtering', !!T1.user);
+  const f = t1Filters();
+  const hit = new Set();
+  for (const n of M.nodes.values()) {
+    const { row } = T1.tree.rows.get(n.id);
+    const has = !!T1.user && t1Matches(n, f).length > 0;
+    if (has) hit.add(n.id);
+    row.classList.toggle('hl', has);
+    row.classList.toggle('dim', !!T1.user && !has);
+  }
+  // Reveal the top-most highlighted nodes without expanding everything beneath them
+  for (const id of hit) {
+    const n = M.nodes.get(id);
+    if (!n.parent || !hit.has(n.parent.id)) T1.tree.expandTo(n);
+  }
+  T1.tree.refreshHighlights(n => !!T1.user && t1Matches(n, { ...f, inherited: false }).length > 0);
+}
+
+function t1SelectUser(item) {
+  T1.user = item ? lookupUser(item.key) : null;
+  T1.principals = T1.user ? principalsFor(T1.user.key) : null;
+  T1.tree.select(null);
+  placeholder($('#t1-resource'), 'Select a resource.');
+  placeholder($('#t1-access'), 'Select a highlighted resource.');
+  if (!T1.user) placeholder($('#t1-user'), 'No user selected.');
+  else {
+    const direct = [...(M.memberOf.get(T1.user.key) || [])].map(groupName);
+    const groups = M.groups.size ? direct : T1.user.groupNames;
+    show($('#t1-user'), kv([
+      ['Display name', T1.user.name], ['UPN', T1.user.upn], ['User type', T1.user.type],
+      ['Object ID', el('span', { class: 'mono', text: T1.user.id })],
+      ['Groups', groups.length ? groups.sort().join(', ') : 'None'],
+      M.groups.size && ['Nested groups', String(T1.principals.size - 1 - direct.length)]
+    ]));
+  }
+  t1Highlight();
+}
+
+function t1SelectNode(n) {
+  if (!T1.user) {
+    T1.tree.select(n.id);
+    resourceCard($('#t1-resource'), n);
+    placeholder($('#t1-access'), 'Select a user to see access.');
+    return;
+  }
+  const matches = t1Matches(n);
+  if (!matches.length) return;
+  T1.tree.select(n.id);
+  resourceCard($('#t1-resource'), n);
+  show($('#t1-access'), matches.map(a => el('div', { class: 'assignment' },
+    el('div', { class: 'role' },
+      el('a', { href: '#', class: 'role-link', title: 'Show in Roles', onclick: e => { e.preventDefault(); openRole(a.role); } }, a.role),
+      el('span', { class: 'badge ' + a.kind, text: a.kind })),
+    kv([
+      ['Assignment', a.inherited ? `Inherited from ${scopeName(a)} (${scopeType(a.scope)})` : 'Direct'],
+      ['Scope', el('span', { class: 'mono', text: a.scope })],
+      ['Granted to', viaLabel(T1.principals.get(a.principalKey))],
+      ['Status', kindLabel(a)],
+      ['Condition', a.condition ? el('code', { text: a.condition }) : 'None']
+    ]))));
+}
+
+function renderTab1() {
+  T1.tree = createTree($('#t1-tree'), t1SelectNode);
+  T1.combo.setItems(userItems(M.usersWithAccess));
+  t1SelectUser(null);
+}
+
+// ---------- Tab 2: per resource access ----------
+const T2 = { tree: null, node: null };
+
+function t2RenderAccess() {
+  const n = T2.node;
+  $('#t2-bicep').hidden = !n || $('#t2-inherited').checked;
+  if (!n) return;
+  const inherited = $('#t2-inherited').checked;
+  const principals = new Map();
+  for (const a of n.assignments) {
+    if (!inherited && a.inherited) continue;
+    if (!principals.has(a.principalKey)) principals.set(a.principalKey, { key: a.principalKey, name: principalName(a), id: a.principalId, type: a.principalType, roles: new Set() });
+    principals.get(a.principalKey).roles.add(a.role + (a.kind === 'Eligible' ? ' (eligible)' : ''));
+  }
+  const list = [...principals.values()].sort((a, b) => a.name.localeCompare(b.name));
+  if (!list.length) return placeholder($('#t2-access'), 'No access assignments.');
+  show($('#t2-access'), el('table', { class: 'grid' },
+    el('thead', null, el('tr', null, el('th', { text: 'Name' }), el('th', { text: 'Role' }), el('th', { text: 'Object ID' }))),
+    el('tbody', null, list.map(p => el('tr', null,
+      el('td', null,
+        /^user$/i.test(p.type)
+          ? el('a', { href: '#', class: 'user-link', title: 'Show in Per user access', onclick: e => { e.preventDefault(); openUserAccess(p.key); } }, p.name)
+          : p.name,
+        el('span', { class: 'badge', text: p.type })),
+      el('td', null, [...p.roles].sort().map((r, i) => [i ? el('br') : null, r])),
+      el('td', { class: 'id', text: p.id }))))));
+}
+
+function t2SelectNode(n) {
+  T2.node = n;
+  T2.tree.select(n.id);
+  resourceCard($('#t2-resource'), n);
+  t2RenderAccess();
+}
+
+function renderTab2() {
+  T2.node = null;
+  $('#t2-bicep').hidden = true;
+  T2.tree = createTree($('#t2-tree'), t2SelectNode);
+  placeholder($('#t2-resource'), 'Select a resource.');
+  placeholder($('#t2-access'), 'Select a resource.');
+  t2Highlight();
+}
+
+function t2Highlight() {
+  const directOnly = !$('#t2-inherited').checked;
+  for (const n of M.nodes.values()) {
+    const has = directOnly && n.assignments.some(a => !a.inherited);
+    T2.tree.rows.get(n.id).row.classList.toggle('hl', has);
+  }
+  T2.tree.refreshHighlights();
+}
+
+// ---------- Tab 2: Bicep export of direct role assignments ----------
+const BICEP_PRINCIPAL_TYPES = ['User', 'Group', 'ServicePrincipal', 'ForeignGroup', 'Device'];
+const bicepString = s => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\$\{/g, '\\${').replace(/\r?\n/g, '\\n') + "'";
+const bicepComment = s => String(s).replace(/[\r\n]+/g, ' ');
+
+function t2Bicep(n) {
+  const segments = n.rawId.split('/');
+  const lines = [], skipped = [], seen = new Set();
+  let scopeName, roleIdFunction, deploy, existing = null;
+  if (n.type === 'ManagementGroup') {
+    lines.push("targetScope = 'managementGroup'", '');
+    scopeName = 'managementGroup().id';
+    roleIdFunction = 'tenantResourceId';
+    deploy = `New-AzManagementGroupDeployment -ManagementGroupId '${segments.at(-1)}' -Location '<location>' -TemplateFile '<file>'`;
+  } else if (n.type === 'Subscription') {
+    lines.push("targetScope = 'subscription'", '');
+    scopeName = 'subscription().id';
+    roleIdFunction = 'subscriptionResourceId';
+    deploy = `Set-AzContext -Subscription '${segments[2]}'; New-AzSubscriptionDeployment -Location '<location>' -TemplateFile '<file>'`;
+  } else {
+    lines.push("targetScope = 'resourceGroup'", '');
+    roleIdFunction = 'subscriptionResourceId';
+    deploy = `Set-AzContext -Subscription '${segments[2]}'; New-AzResourceGroupDeployment -ResourceGroupName '${segments[4]}' -TemplateFile '<file>'`;
+    if (n.type === 'ResourceGroup') scopeName = 'resourceGroup().id';
+    else {
+      // /subscriptions/x/resourceGroups/y/providers/<namespace>/<type>/<name>[/<childType>/<childName>...]
+      const parts = n.rawId.split('/providers/').at(-1).split('/');
+      const type = [parts[0], ...parts.slice(1).filter((_, i) => i % 2 === 0)].join('/');
+      const name = parts.slice(2).filter((_, i) => i % 2 === 0).join('/');
+      existing = 'targetResource';
+      scopeName = `${existing}.id`;
+      lines.push(
+        `// TODO: Replace API-VERSION with a valid API version for ${type}, e.g. from`,
+        `// https://learn.microsoft.com/azure/templates/${type.toLowerCase()} or (Get-AzResourceProvider -ProviderNamespace ${parts[0]}).ResourceTypes`,
+        `resource ${existing} '${type}@API-VERSION' existing = {`, `  name: ${bicepString(name)}`, '}', '');
+    }
+  }
+
+  let index = 0;
+  for (const a of n.assignments) {
+    if (a.inherited) continue;
+    const key = [a.principalKey, a.role.toLowerCase(), a.kind].join('|');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const label = `${principalName(a)} (${a.principalId}) - ${a.role}`;
+    if (a.kind === 'Eligible') { skipped.push(`${label}: PIM eligible assignment`); continue; }
+    const role = (raw.roles || []).find(r => r.Name.toLowerCase() === a.role.toLowerCase());
+    if (!role) { skipped.push(`${label}: role not found in AzureRoleDefinitions.csv`); continue; }
+    const roleId = `${roleIdFunction}('Microsoft.Authorization/roleDefinitions', '${role.Id}')`;
+    const type = BICEP_PRINCIPAL_TYPES.find(t => t.toLowerCase() === a.principalType.toLowerCase());
+    lines.push(`// ${bicepComment(label)}${a.kind === 'Active' ? ` - PIM active until ${a.endTime}, deployed as a permanent assignment` : ''}`);
+    lines.push(`resource roleAssignment${index} 'Microsoft.Authorization/roleAssignments@2022-04-01' = {`);
+    if (existing) lines.push(`  scope: ${existing}`);
+    lines.push(`  name: guid(${scopeName}, '${a.principalId}', ${roleId})`, '  properties: {',
+      `    roleDefinitionId: ${roleId}`, `    principalId: '${a.principalId}'`);
+    if (type) lines.push(`    principalType: '${type}'`);
+    if (a.condition) lines.push(`    condition: ${bicepString(a.condition)}`, "    conditionVersion: '2.0'");
+    lines.push('  }', '}', '');
+    index++;
+  }
+
+  const header = [
+    `// Direct role assignments for ${bicepComment(n.name)} (${typeLabel(n.type)})`,
+    `// Scope: ${n.rawId}`,
+    `// Generated by Azure Access Explorer ${new Date().toISOString()}`,
+    `// Deploy: ${deploy}`,
+    ...skipped.map(s => `// Skipped: ${bicepComment(s)}`),
+    ''
+  ];
+  if (!index) header.push('// No deployable role assignments.', '');
+  return [...header, ...lines].join('\n').trimEnd() + '\n';
+}
+
+async function t2ExportBicep() {
+  const n = T2.node;
+  if (!n) return;
+  const content = t2Bicep(n);
+  const suggestedName = `${n.name.replace(/[\\/:*?"<>|]/g, '_')}-access.bicep`;
+  if (window.showSaveFilePicker) {
+    try {
+      const handle = await window.showSaveFilePicker({ suggestedName, types: [{ description: 'Bicep file', accept: { 'text/plain': ['.bicep'] } }] });
+      const writable = await handle.createWritable();
+      await writable.write(content);
+      await writable.close();
+    } catch (e) {
+      if (e.name !== 'AbortError') alert('Could not save file: ' + e.message);
+    }
+    return;
+  }
+  const link = el('a', { href: URL.createObjectURL(new Blob([content], { type: 'text/plain' })), download: suggestedName });
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+// ---------- Tab 3: per user details ----------
+const T3 = { combo: null, rows: [], sort: { key: 'name', dir: 1 } };
+const T3_COLUMNS = [
+  ['name', 'Resource name'], ['type', 'Resource type'], ['id', 'Resource ID'],
+  ['role', 'Role'], ['status', 'Permanent / eligible'], ['via', 'Granted via']
+];
+
+function t3SelectUser(item) {
+  if (!item) {
+    T3.rows = [];
+    $('#t3-count').textContent = '';
+    return placeholder($('#t3-table'), 'Select a user.');
+  }
+  const principals = principalsFor(item.key);
+  T3.rows = M.assignments.filter(a => principals.has(a.principalKey)).map(a => ({
+    name: scopeName(a), type: scopeType(a.scope), id: a.scope, role: a.role,
+    status: a.kind === 'Permanent' ? 'Permanent' : kindLabel(a), via: viaLabel(principals.get(a.principalKey))
+  }));
+  t3Render();
+}
+
+function t3Render() {
+  if (!$('#t3-combo input').value && !T3.rows.length) return;
+  const q = $('#t3-search').value.trim().toLowerCase();
+  const { key, dir } = T3.sort;
+  const rows = T3.rows
+    .filter(r => !q || T3_COLUMNS.some(([k]) => String(r[k]).toLowerCase().includes(q)))
+    .sort((a, b) => dir * String(a[key]).localeCompare(String(b[key])));
+  $('#t3-count').textContent = `${rows.length} of ${T3.rows.length} assignments`;
+  if (!T3.rows.length) return placeholder($('#t3-table'), 'No access found for this user.');
+  show($('#t3-table'), el('table', { class: 'grid' },
+    el('thead', null, el('tr', null, T3_COLUMNS.map(([k, label]) =>
+      el('th', { class: 'sortable', onclick: () => { T3.sort = { key: k, dir: T3.sort.key === k ? -T3.sort.dir : 1 }; t3Render(); } },
+        label + (k === key ? (dir === 1 ? ' ▲' : ' ▼') : ''))))),
+    el('tbody', null, rows.map(r => el('tr', null, T3_COLUMNS.map(([k]) => el('td', { class: k === 'id' ? 'id' : null, text: r[k] })))))));
+}
+
+function renderTab3() {
+  T3.combo.setItems(userItems([...M.users.values()]));
+  $('#t3-search').value = '';
+  t3SelectUser(null);
+}
+
+// ---------- Tab 4: roles ----------
+function renderTab4() {
+  const select = $('#t4-select');
+  const roles = (raw.roles || []).slice().sort((a, b) => a.Name.localeCompare(b.Name));
+  select.replaceChildren(el('option', { value: '', text: roles.length ? 'Select a role…' : 'Load AzureRoleDefinitions.csv' }),
+    ...roles.map(r => el('option', { value: r.Id, text: r.Name + (r.IsCustom === 'True' ? ' (custom)' : '') })));
+  placeholder($('#t4-role'), 'Select a role.');
+}
+
+function t4Show() {
+  const role = (raw.roles || []).find(r => r.Id === $('#t4-select').value);
+  if (!role) return placeholder($('#t4-role'), 'Select a role.');
+  const section = (title, value) => {
+    const items = splitList(value);
+    return el('div', { class: 'perm-section' }, el('h4', { text: `${title} (${items.length})` }),
+      items.length ? el('ul', { class: 'perm' }, items.map(i => el('li', { text: i }))) : el('div', { class: 'hint', text: 'None' }));
+  };
+  show($('#t4-role'),
+    kv([['Name', role.Name], ['ID', el('span', { class: 'mono', text: role.Id })], ['Custom role', role.IsCustom === 'True' ? 'Yes' : 'No'], ['Description', role.Description || 'Not provided']]),
+    section('Actions', role.Actions), section('NotActions', role.NotActions),
+    section('DataActions', role.DataActions), section('NotDataActions', role.NotDataActions),
+    section('Assignable scopes', role.AssignableScopes));
+}
+
+// ---------- wiring ----------
+function refresh() {
+  $('#file-status').replaceChildren(...Object.entries(FILES).map(([k, f]) =>
+    el('span', { class: 'chip' + (raw[k] ? ' ok' : ''), text: `${raw[k] ? '✓' : '○'} ${f.name}${raw[k] ? ` (${raw[k].length})` : ''}` })));
+  buildModel();
+  renderTab1();
+  renderTab2();
+  renderTab3();
+  renderTab4();
+}
+
+T1.combo = createCombo($('#t1-combo'), 'Search users with access…', t1SelectUser);
+T3.combo = createCombo($('#t3-combo'), 'Search users…', t3SelectUser);
+['#t1-inherited', '#t1-group', '#t1-eligible', '#t1-active'].forEach(id => $(id).addEventListener('change', t1Highlight));
+$('#t2-inherited').addEventListener('change', () => { t2Highlight(); t2RenderAccess(); });
+$('#t2-bicep').addEventListener('click', t2ExportBicep);
+$('#t3-search').addEventListener('input', t3Render);
+$('#t4-select').addEventListener('change', t4Show);
+document.querySelectorAll('[data-expand]').forEach(b => b.addEventListener('click', () => (b.dataset.expand === 't1' ? T1 : T2).tree.setAll(false)));
+document.querySelectorAll('[data-collapse]').forEach(b => b.addEventListener('click', () => (b.dataset.collapse === 't1' ? T1 : T2).tree.setAll(true)));
+function switchTab(id) {
+  document.querySelectorAll('nav.tabs button, .tab').forEach(x => x.classList.remove('active'));
+  document.querySelector(`nav.tabs button[data-tab="${id}"]`).classList.add('active');
+  $('#' + id).classList.add('active');
+}
+
+function openUserAccess(userKey) {
+  switchTab('tab1');
+  T1.combo.select(userKey);
+}
+
+function openRole(name) {
+  const role = (raw.roles || []).find(r => r.Name.toLowerCase() === name.toLowerCase());
+  if (!role) {
+    alert(`Role "${name}" is not in the loaded role inventory. Load an updated AzureRoleDefinitions.csv.`);
+    return;
+  }
+  switchTab('tab4');
+  $('#t4-select').value = role.Id;
+  t4Show();
+}
+
+document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+document.querySelectorAll('[data-help]').forEach(b => b.addEventListener('click', () => {
+  const tpl = document.getElementById('help-' + b.dataset.help);
+  $('#help-title').textContent = tpl.dataset.title;
+  $('#help-body').replaceChildren(tpl.content.cloneNode(true));
+  $('#help-dialog').showModal();
+}));
+$('#help-close').addEventListener('click', () => $('#help-dialog').close());
+$('#about-btn').addEventListener('click', () => {
+  $('#help-title').textContent = 'About';
+  $('#help-body').replaceChildren(el('p', { text: 'This thing was vibecoded. Please dont look at the source code, and forgive me for burning down the rainforest...' }));
+  $('#help-dialog').showModal();
+});
+$('#help-dialog').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+$('#file-input').addEventListener('change', e => loadFiles(e.target.files));
+let dragDepth = 0;
+document.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
+document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+  loadFiles(e.dataTransfer.files);
+});
+
+tryAutoLoad();
+</script>
+</body>
+</html>
