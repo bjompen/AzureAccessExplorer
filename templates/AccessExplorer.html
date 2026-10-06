@@ -1,26 +1,51 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Azure Access Explorer</title>
 <style>
   :root {
+    color-scheme: light;
     --accent: #0f6cbd; --accent-bg: #e6f0fb; --border: #d6d9de; --muted: #616b78;
     --bg: #f5f6f8; --hl: #fff4ce; --hl-border: #e8b400;
+    --text: #1f2328; --surface: #fff; --surface-2: #f7f8fa; --hover: #f0f2f5; --line: #eceef1;
+    --about: #8aa3bb; --about-border: #b8c4d0; --notice: #7c3aed;
+    --ok-bg: #dff6dd; --ok: #107c10; --eligible-bg: #ede3fb; --eligible: #6b2fbf; --active-bg: #fde7d9; --active: #b6480f;
+    --shadow: rgba(0,0,0,.12);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --accent: #4ea3f0; --accent-bg: #1d3550; --border: #3a4049; --muted: #9aa4b1;
+    --bg: #16191d; --hl: #4a3d0f; --hl-border: #d4a300;
+    --text: #e3e6ea; --surface: #1f2328; --surface-2: #252a31; --hover: #2c323a; --line: #2f353d;
+    --about: #7d8fa3; --about-border: #56616e; --notice: #a26bff;
+    --ok-bg: #1d3b1f; --ok: #7fd47f; --eligible-bg: #33264d; --eligible: #c4a3ff; --active-bg: #47291a; --active: #f5a26e;
+    --shadow: rgba(0,0,0,.5);
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { font: 14px/1.4 "Segoe UI", system-ui, sans-serif; color: #1f2328; background: var(--bg); display: flex; flex-direction: column; }
-  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  body { font: 14px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   header h1 { font-size: 18px; margin: 0; }
-  .about-btn { width: 16px; height: 16px; margin-left: -10px; border: 1px solid #b8c4d0; border-radius: 50%; background: none; color: #8aa3bb; font: 600 10px/14px "Segoe UI", sans-serif; cursor: pointer; padding: 0; opacity: .6; align-self: center; }
+  .about-btn { width: 16px; height: 16px; margin-left: -10px; border: 1px solid var(--about-border); border-radius: 50%; background: none; color: var(--about); font: 600 10px/14px "Segoe UI", sans-serif; cursor: pointer; padding: 0; opacity: .6; align-self: center; }
   .about-btn:hover { opacity: 1; color: var(--accent); border-color: var(--accent); }
   .file-status { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #eceef1; color: var(--muted); }
-  .chip.ok { background: #dff6dd; color: #107c10; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--line); color: var(--muted); }
+  .chip.ok { background: var(--ok-bg); color: var(--ok); }
+  .report-created { margin-left: auto; font-size: 12px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); background: var(--surface-2); white-space: nowrap; }
+  .report-created[hidden] { display: none; }
   .hint { color: var(--muted); font-size: 12px; }
-  nav.tabs { display: flex; gap: 2px; padding: 0 16px; background: #fff; border-bottom: 1px solid var(--border); }
+  input, select, button, dialog { color: var(--text); }
+  input, select, dialog { background: var(--surface); }
+  .theme-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap; }
+  .theme-switch input { position: absolute; opacity: 0; pointer-events: none; }
+  .theme-switch .track { position: relative; width: 32px; height: 18px; border-radius: 9px; background: var(--border); transition: background .15s; }
+  .theme-switch .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+  .theme-switch input:checked + .track { background: var(--accent); }
+  .theme-switch input:checked + .track::after { transform: translateX(14px); }
+  .theme-switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+  nav.tabs { display: flex; gap: 2px; padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
   nav.tabs button { border: 0; background: none; padding: 10px 16px; cursor: pointer; font: inherit; border-bottom: 3px solid transparent; color: var(--muted); }
   nav.tabs button.active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
   main { flex: 1; min-height: 0; }
@@ -28,14 +53,14 @@
   .tab.active { display: flex; }
   .split.active { display: grid; grid-template-columns: minmax(0, 1fr) 440px; grid-template-rows: auto minmax(0, 1fr); }
   .split .help-bar { grid-column: 1 / -1; }
-  .help-bar { display: flex; padding: 6px 16px; border-bottom: 1px solid var(--border); background: #fff; }
+  .help-bar { display: flex; padding: 6px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
   .single .help-bar { margin: -12px -16px 12px; }
   .help-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 4px; cursor: pointer; font: inherit; color: var(--accent); }
   .help-btn:hover { text-decoration: underline; }
   .help-btn .q { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
   dialog.help { width: min(720px, 92vw); max-height: 85vh; border: 1px solid var(--border); border-radius: 8px; padding: 0; box-shadow: 0 8px 32px rgba(0,0,0,.25); }
   dialog.help::backdrop { background: rgba(0,0,0,.35); }
-  dialog.help .help-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: #fff; }
+  dialog.help .help-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); }
   dialog.help .help-head h2 { margin: 0; font-size: 17px; }
   dialog.help .help-head button { border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); }
   dialog.help .help-body { padding: 4px 16px 16px; }
@@ -44,22 +69,22 @@
   dialog.help ul { padding-left: 20px; }
   .legend-hl { display: inline-block; padding: 0 6px; background: var(--hl); border: 1px solid var(--hl-border); border-radius: 4px; font-weight: 600; }
   .legend-dim { opacity: .35; }
-  .legend-notice { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: #7c3aed; color: #fff; font-size: 13px; font-weight: 700; vertical-align: middle; }
+  .legend-notice { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--notice); color: #fff; font-size: 13px; font-weight: 700; vertical-align: middle; }
   .split .left { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 12px 16px; }
-  .split .details { width: 440px; flex-shrink: 0; border-left: 2px solid var(--border); padding: 12px 16px; overflow: auto; background: #fafbfc; display: flex; flex-direction: column; gap: 12px; }
+  .split .details { width: 440px; flex-shrink: 0; border-left: 2px solid var(--border); padding: 12px 16px; overflow: auto; background: var(--surface-2); display: flex; flex-direction: column; gap: 12px; }
   .single { flex-direction: column; padding: 12px 16px; overflow: auto; }
   .controls { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
   .controls label { display: flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
-  button.small { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--border); background: #fff; border-radius: 4px; cursor: pointer; }
+  button.small { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--border); background: var(--surface); border-radius: 4px; cursor: pointer; }
   hr.sep { border: 0; border-top: 1px solid var(--border); margin: 12px 0; width: 100%; }
 
-  .tree { flex: 1; overflow: auto; background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 6px 0; }
+  .tree { flex: 1; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 0; }
   .tree ul { list-style: none; margin: 0; padding-left: 18px; }
   .tree > ul { padding-left: 6px; }
   .tree li.collapsed > ul { display: none; }
   .tree li.collapsed > .node .caret { transform: rotate(-90deg); }
   .node { display: flex; align-items: center; gap: 6px; padding: 2px 6px; margin: 1px 4px 1px 0; border-radius: 4px; cursor: pointer; white-space: nowrap; border: 1px solid transparent; }
-  .node:hover { background: #f0f2f5; }
+  .node:hover { background: var(--hover); }
   .node.selected { border-color: var(--accent); }
   .caret { width: 14px; text-align: center; color: var(--muted); flex-shrink: 0; transition: transform .1s; }
   .caret.leaf { visibility: hidden; }
@@ -67,30 +92,30 @@
   .tree.filtering .node.dim { opacity: .35; }
   .tree.filtering .node.dim:hover { background: none; cursor: default; }
   .node.hl { background: var(--hl); border-color: var(--hl-border); font-weight: 600; }
-  .node .highlight-notice { display: none; background: #7c3aed; color: #fff; border-radius: 50%; width: 18px; height: 18px; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex-shrink: 0; }
+  .node .highlight-notice { display: none; background: var(--notice); color: #fff; border-radius: 50%; width: 18px; height: 18px; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex-shrink: 0; }
   .tree li.collapsed > .node.has-highlight-descendant .highlight-notice { display: inline-flex; }
   .tree.filtering li.collapsed > .node.has-highlight-descendant { opacity: 1; }
   .empty { color: var(--muted); padding: 12px; font-style: italic; }
 
-  .card { background: #fff; border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
   .card h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
   .card.user-card { font-size: 13px; }
   dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 0; }
   dl.kv dt { color: var(--muted); }
   dl.kv dd { margin: 0; word-break: break-all; }
-  .assignment { border-top: 1px solid #eceef1; padding-top: 8px; margin-top: 8px; }
+  .assignment { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
   .assignment:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
   .assignment .role { font-weight: 600; margin-bottom: 4px; }
   code, .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; }
-  .badge { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; background: #eceef1; color: var(--muted); margin-left: 4px; }
-  .badge.Eligible { background: #ede3fb; color: #6b2fbf; }
-  .badge.Active { background: #fde7d9; color: #b6480f; }
-  .badge.Permanent { background: #dff6dd; color: #107c10; }
+  .badge { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--line); color: var(--muted); margin-left: 4px; }
+  .badge.Eligible { background: var(--eligible-bg); color: var(--eligible); }
+  .badge.Active { background: var(--active-bg); color: var(--active); }
+  .badge.Permanent { background: var(--ok-bg); color: var(--ok); }
 
   .combo { position: relative; width: 460px; max-width: 100%; }
   .combo input { width: 100%; padding: 6px 28px 6px 8px; border: 1px solid var(--border); border-radius: 4px; font: inherit; }
   .combo .clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 16px; }
-  .combo .list { position: absolute; z-index: 10; left: 0; right: 0; top: 100%; max-height: 340px; overflow: auto; background: #fff; border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.12); display: none; }
+  .combo .list { position: absolute; z-index: 10; left: 0; right: 0; top: 100%; max-height: 340px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 12px var(--shadow); display: none; }
   .combo.open .list { display: block; }
   .combo .opt { padding: 5px 8px; cursor: pointer; }
   .combo .opt small { display: block; color: var(--muted); }
@@ -101,27 +126,26 @@
   select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; width: 460px; max-width: 100%; }
 
   table.grid { border-collapse: collapse; width: 100%; font-size: 13px; }
-  table.grid th, table.grid td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #eceef1; vertical-align: top; }
-  table.grid th { background: #f6f7f9; position: sticky; top: 0; white-space: nowrap; }
+  table.grid th, table.grid td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.grid th { background: var(--surface-2); position: sticky; top: 0; white-space: nowrap; }
   table.grid th.sortable { cursor: pointer; user-select: none; }
-  table.grid th.sortable:hover { background: #eceef1; }
+  table.grid th.sortable:hover { background: var(--line); }
   table.grid td.id { font-family: Consolas, monospace; font-size: 12px; word-break: break-all; }
   .table-tools { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
   .table-tools input { padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; font: inherit; width: 240px; }
   ul.perm { margin: 0; padding-left: 18px; font-family: Consolas, monospace; font-size: 12px; }
   .perm-section { margin-top: 10px; }
   .perm-section h4 { margin: 0 0 4px; font-size: 13px; }
-  .drop-overlay { position: fixed; inset: 0; background: rgba(15,108,189,.12); border: 3px dashed var(--accent); display: none; align-items: center; justify-content: center; font-size: 20px; color: var(--accent); z-index: 100; pointer-events: none; }
-  body.dragging .drop-overlay { display: flex; }
 </style>
 </head>
 <body>
 <header>
   <h1>Azure Access Explorer</h1>
   <button type="button" class="about-btn" id="about-btn" title="About" aria-label="About">!</button>
-  <label class="small"><input type="file" id="file-input" accept=".csv" multiple></label>
-  <div class="file-status" id="file-status"></div>
-  <span class="hint">Load or drop the exported CSV files.</span>
+  <div class="file-status" id="tenant-status"></div>
+  <div class="report-created" id="report-created" hidden></div>
+  <button type="button" class="small" id="save-report">💾 Save report as…</button>
+  <label class="theme-switch" title="Toggle light mode"><input type="checkbox" id="theme-toggle"><span class="track"></span>☀️ Light mode</label>
 </header>
 <nav class="tabs">
   <button data-tab="tab1" class="active">Per user access</button>
@@ -155,7 +179,7 @@
     <div class="help-bar"><button class="help-btn" type="button" data-help="tab2"><span class="q">?</span>Help</button></div>
     <div class="left">
       <div class="controls">
-        <label><input type="checkbox" id="t2-inherited" checked> Include inherited</label>
+        <label><input type="checkbox" id="t2-inherited"> Include inherited</label>
         <button class="small" data-expand="t2">Expand all</button>
         <button class="small" data-collapse="t2">Collapse all</button>
       </div>
@@ -189,7 +213,6 @@
     <div class="card"><h3>Role</h3><div id="t4-role" class="empty">Select a role.</div></div>
   </section>
 </main>
-<div class="drop-overlay">Drop CSV files to load</div>
 
 <dialog class="help" id="help-dialog" aria-labelledby="help-title">
   <div class="help-head"><h2 id="help-title">Help</h2><button type="button" id="help-close" aria-label="Close help">×</button></div>
@@ -233,8 +256,8 @@
   </ul>
   <h3>Include inherited</h3>
   <ul>
-    <li><b>Checked</b> (default): the Access list includes assignments inherited from parent scopes. The tree has no highlights.</li>
-    <li><b>Unchecked</b>: the Access list only shows assignments made directly on the selected item, and every item with at least one direct assignment is highlighted. The tree is not expanded automatically.</li>
+    <li><b>Unchecked</b> (default): the Access list only shows assignments made directly on the selected item, and every item with at least one direct assignment is highlighted.</li>
+    <li><b>Checked</b>: the Access list also includes assignments inherited from parent scopes. The tree has no highlights.</li>
   </ul>
   <h3>Export as Bicep</h3>
   <p>When <b>Include inherited</b> is unchecked and an item is selected, <b>Export access as Bicep</b> saves the direct role assignments as <code>&lt;resourceName&gt;-access.bicep</code>. The file header shows the deployment command to use. For individual resources, replace the <code>API-VERSION</code> placeholder with a valid API version before deploying. PIM eligible assignments and roles not found in the role export are listed as skipped comments. Time-limited active assignments are exported as permanent.</p>
@@ -271,11 +294,14 @@
 <script>
 'use strict';
 
+// Captured before any rendering so "Save report as" writes the report exactly as it was opened.
+const REPORT_SOURCE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+
 const FILES = {
-  users:  { name: 'EntraUsers.csv',           detect: h => h.includes('UserPrincipalName') },
-  groups: { name: 'EntraGroups.csv',          detect: h => h.includes('GroupName') },
-  estate: { name: 'AzureEstate.csv',          detect: h => h.includes('RoleAssignments') },
-  roles:  { name: 'AzureRoleDefinitions.csv', detect: h => h.includes('DataActions') }
+  users:  { name: 'EntraUsers.json.gz' },
+  groups: { name: 'EntraGroups.json.gz' },
+  estate: { name: 'AzureEstate.json.gz' },
+  roles:  { name: 'AzureRoleDefinitions.json.gz' }
 };
 const raw = { users: null, groups: null, estate: null, roles: null };
 let M = null;
@@ -283,7 +309,6 @@ let M = null;
 // ---------- helpers ----------
 const $ = sel => document.querySelector(sel);
 const norm = id => (id || '').trim().replace(/\/+$/, '').toLowerCase();
-const splitList = s => (s || '').split(';').map(x => x.trim()).filter(Boolean);
 
 function el(tag, props, ...children) {
   const e = document.createElement(tag);
@@ -320,71 +345,31 @@ function fmtDate(value) {
   return isNaN(d) ? String(value) : d.toLocaleString();
 }
 
-// ---------- CSV ----------
-function parseCsv(text) {
-  text = text.replace(/^\uFEFF/, '');
-  const rows = [];
-  let row = [], field = '', quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quoted) {
-      if (c === '"') {
-        if (text[i + 1] === '"') { field += '"'; i++; } else quoted = false;
-      } else field += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ',') { row.push(field); field = ''; }
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && text[i + 1] === '\n') i++;
-      row.push(field); rows.push(row); row = []; field = '';
-    } else field += c;
-  }
-  if (field !== '' || row.length) { row.push(field); rows.push(row); }
-  const [header, ...data] = rows.filter(r => r.length > 1 || r[0] !== '');
-  if (!header) return { header: [], records: [] };
-  return { header, records: data.map(r => Object.fromEntries(header.map((h, i) => [h, r[i] ?? '']))) };
+// ---------- data ----------
+// Data is embedded by Update-AzureAccessExplorerReport as base64-encoded gzip JSON.
+async function gunzipJson(b64) {
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  return JSON.parse(text);
 }
 
-function parseJsonArray(text) {
-  if (!text) return [];
-  try {
-    const v = JSON.parse(text);
-    return Array.isArray(v) ? v : (v ? [v] : []);
-  } catch { return []; }
-}
-
-// "Display Name (objectId);..." as written by Export-EntraGroup
-function parseRefs(text) {
-  return splitList(text).map(s => {
-    const m = s.match(/^(.*)\s\(([^()]+)\)$/);
-    return m ? { name: m[1], id: m[2] } : { name: s, id: s };
-  });
-}
-
-// ---------- loading ----------
-async function loadFiles(fileList) {
-  const unknown = [];
-  for (const f of fileList) {
-    const parsed = parseCsv(await f.text());
-    const kind = Object.keys(FILES).find(k => FILES[k].detect(parsed.header));
-    if (kind) raw[kind] = parsed.records; else unknown.push(f.name);
-  }
-  if (unknown.length) alert('Unrecognized file(s): ' + unknown.join(', '));
-  refresh();
-}
-
-async function tryAutoLoad() {
+async function loadEmbeddedData() {
   const embedded = document.getElementById('embedded-data');
   if (embedded) {
-    const data = JSON.parse(embedded.textContent);
-    for (const [kind, f] of Object.entries(FILES)) if (data[f.name]) raw[kind] = parseCsv(data[f.name]).records;
-    return refresh();
+    $('#tenant-status').replaceChildren(
+      el('span', { class: 'chip ok', text: `Tenant: ${embedded.dataset.tenantName || 'Not provided'}` }),
+      el('span', { class: 'chip ok', text: `Tenant ID: ${embedded.dataset.tenantId || 'Not provided'}` }));
+    if (embedded.dataset.created) {
+      const created = $('#report-created');
+      created.textContent = `Report created: ${fmtDate(embedded.dataset.created)}`;
+      created.hidden = false;
+    }
+    for (const b64 of Object.values(JSON.parse(embedded.textContent))) {
+      const data = await gunzipJson(b64);
+      const kind = String(data?.Kind || '').toLowerCase();
+      if (kind in FILES) raw[kind] = kind === 'estate' ? data : (data.Items || []);
+    }
   }
-  await Promise.all(Object.entries(FILES).map(async ([kind, f]) => {
-    try {
-      const r = await fetch(f.name, { cache: 'no-store' });
-      if (r.ok) raw[kind] = parseCsv(await r.text()).records;
-    } catch { /* not served over http, or file missing */ }
-  }));
   refresh();
 }
 
@@ -395,40 +380,42 @@ const typeLabel = t => ({ ManagementGroup: 'Management group', ResourceGroup: 'R
 const typeIcon = t => ({ ManagementGroup: '🏢', Subscription: '🔑', ResourceGroup: '📁' })[t] || '📄';
 
 function buildModel() {
-  const users = new Map(), groups = new Map(), memberOf = new Map(), nodes = new Map(), roots = [], unique = new Map();
+  const users = new Map(), groups = new Map(), memberOf = new Map(), nodes = new Map(), roots = [], unique = new Map(), byScope = new Map();
+  const addMember = (memberKey, groupKey) => {
+    if (!memberOf.has(memberKey)) memberOf.set(memberKey, new Set());
+    memberOf.get(memberKey).add(groupKey);
+  };
 
   for (const u of raw.users || []) {
-    users.set(norm(u.ObjectId), {
-      key: norm(u.ObjectId), id: u.ObjectId, name: u.DisplayName || u.UserPrincipalName || u.ObjectId,
-      upn: u.UserPrincipalName, type: u.UserType, groupNames: splitList(u.GroupMemberships)
-    });
+    const key = norm(u.Id);
+    users.set(key, { key, id: u.Id, name: u.DisplayName || u.UserPrincipalName || u.Id, upn: u.UserPrincipalName, type: u.UserType });
+    for (const g of u.MemberOf || []) addMember(key, norm(g));
   }
   for (const g of raw.groups || []) {
-    groups.set(norm(g.ObjectId), { id: g.ObjectId, name: g.GroupName || g.ObjectId, members: parseRefs(g.Members), owners: parseRefs(g.Owners) });
-  }
-  for (const [gk, g] of groups) {
-    for (const m of g.members) {
-      const mk = norm(m.id);
-      if (!memberOf.has(mk)) memberOf.set(mk, new Set());
-      memberOf.get(mk).add(gk);
-    }
+    const key = norm(g.Id);
+    groups.set(key, { id: g.Id, name: g.DisplayName || g.Id, members: g.Members || [], owners: g.Owners || [] });
+    for (const m of g.Members || []) addMember(norm(m), key);
   }
 
-  for (const r of raw.estate || []) {
+  for (const a of raw.estate?.Assignments || []) {
+    const item = {
+      principalKey: norm(a.ObjectId), principalId: a.ObjectId, principalType: a.ObjectType || '',
+      role: a.Role || '', scope: a.Scope || '', scopeKey: norm(a.Scope),
+      state: a.State || 'Active', endTime: a.EndTime || null, condition: a.Condition || null
+    };
+    item.kind = item.state === 'Eligible' ? 'Eligible' : (item.endTime ? 'Active' : 'Permanent');
+    const key = [item.principalKey, item.role, item.scopeKey, item.state].join('|');
+    if (unique.has(key)) continue;
+    unique.set(key, item);
+    if (!byScope.has(item.scopeKey)) byScope.set(item.scopeKey, []);
+    byScope.get(item.scopeKey).push(item);
+  }
+
+  for (const r of raw.estate?.Resources || []) {
     const id = norm(r.Id);
     if (!id || nodes.has(id)) continue;
-    const node = { id, rawId: r.Id, name: r.Name || r.Id, type: r.Type, parentKey: norm(r.ParentId), children: [], assignments: [] };
-    for (const a of parseJsonArray(r.RoleAssignments)) {
-      const item = {
-        principalKey: norm(a.ObjectId), principalId: a.ObjectId, principalType: a.ObjectType || '',
-        role: a.Role || '', scope: a.Scope || '', scopeKey: norm(a.Scope),
-        state: a.State || 'Active', endTime: a.EndTime || null, condition: a.Condition || null
-      };
-      item.kind = item.state === 'Eligible' ? 'Eligible' : (item.endTime ? 'Active' : 'Permanent');
-      const key = [item.principalKey, item.role, item.scopeKey, item.state].join('|');
-      if (!unique.has(key)) unique.set(key, item);
-      node.assignments.push({ ...item, inherited: item.scopeKey !== id });
-    }
+    const node = { id, rawId: r.Id, name: r.Name || r.Id, type: r.Type, parentKey: norm(r.ParentId), children: [] };
+    Object.defineProperty(node, 'assignments', { get: () => node._assignments ??= assignmentsFor(node, byScope) });
     nodes.set(id, node);
   }
   for (const n of nodes.values()) {
@@ -445,11 +432,22 @@ function buildModel() {
   M.usersWithAccess = [...users.values()].filter(u => [...principalsFor(u.key).keys()].some(p => assigned.has(p)));
   for (const a of M.assignments) {
     if (/^user$/i.test(a.principalType) && !users.has(a.principalKey) && !M.unknownUsers.has(a.principalKey)) {
-      const u = { key: a.principalKey, id: a.principalId, name: 'Unknown user', upn: '', type: '', groupNames: [] };
+      const u = { key: a.principalKey, id: a.principalId, name: 'Unknown user', upn: '', type: '' };
       M.unknownUsers.set(u.key, u);
       M.usersWithAccess.push(u);
     }
   }
+}
+
+// Assignments are stored once at their own scope; collect them from the node, its parents,
+// its path prefixes (child resources) and the root scope.
+function assignmentsFor(node, byScope) {
+  const scopes = new Set(['', node.id]);
+  for (let n = node.parent; n; n = n.parent) scopes.add(n.id);
+  for (let i = node.id.lastIndexOf('/'); i > 0; i = node.id.lastIndexOf('/', i - 1)) scopes.add(node.id.slice(0, i));
+  const result = [];
+  for (const s of scopes) for (const a of byScope.get(s) || []) result.push({ ...a, inherited: s !== node.id });
+  return result;
 }
 
 // Map of principal key -> chain of group keys leading to it ([] = the user itself)
@@ -510,7 +508,7 @@ function scopeType(scope) {
 function createTree(container, onSelect) {
   container.replaceChildren();
   if (!M.roots.length) {
-    container.append(el('div', { class: 'empty', text: 'Load AzureEstate.csv to view the resource tree.' }));
+    container.append(el('div', { class: 'empty', text: 'No Azure estate data in this report. Re-run Start-AzureAccessExplorer.' }));
     return { rows: new Map(), select() {}, expandTo() {}, setAll() {}, refreshHighlights() {} };
   }
   const rows = new Map();
@@ -661,13 +659,12 @@ function t1SelectUser(item) {
   placeholder($('#t1-access'), 'Select a highlighted resource.');
   if (!T1.user) placeholder($('#t1-user'), 'No user selected.');
   else {
-    const direct = [...(M.memberOf.get(T1.user.key) || [])].map(groupName);
-    const groups = M.groups.size ? direct : T1.user.groupNames;
+    const groups = [...(M.memberOf.get(T1.user.key) || [])].map(groupName);
     show($('#t1-user'), kv([
       ['Display name', T1.user.name], ['UPN', T1.user.upn], ['User type', T1.user.type],
       ['Object ID', el('span', { class: 'mono', text: T1.user.id })],
       ['Groups', groups.length ? groups.sort().join(', ') : 'None'],
-      M.groups.size && ['Nested groups', String(T1.principals.size - 1 - direct.length)]
+      M.groups.size && ['Nested groups', String(T1.principals.size - 1 - groups.length)]
     ]));
   }
   t1Highlight();
@@ -803,7 +800,7 @@ function t2Bicep(n) {
     const label = `${principalName(a)} (${a.principalId}) - ${a.role}`;
     if (a.kind === 'Eligible') { skipped.push(`${label}: PIM eligible assignment`); continue; }
     const role = (raw.roles || []).find(r => r.Name.toLowerCase() === a.role.toLowerCase());
-    if (!role) { skipped.push(`${label}: role not found in AzureRoleDefinitions.csv`); continue; }
+    if (!role) { skipped.push(`${label}: role not found in AzureRoleDefinitions.json.gz`); continue; }
     const roleId = `${roleIdFunction}('Microsoft.Authorization/roleDefinitions', '${role.Id}')`;
     const type = BICEP_PRINCIPAL_TYPES.find(t => t.toLowerCase() === a.principalType.toLowerCase());
     lines.push(`// ${bicepComment(label)}${a.kind === 'Active' ? ` - PIM active until ${a.endTime}, deployed as a permanent assignment` : ''}`);
@@ -818,6 +815,7 @@ function t2Bicep(n) {
   }
 
   const header = [
+    '// This is a best-effort export and may not work as expected.',
     `// Direct role assignments for ${bicepComment(n.name)} (${typeLabel(n.type)})`,
     `// Scope: ${n.rawId}`,
     `// Generated by Azure Access Explorer ${new Date().toISOString()}`,
@@ -829,14 +827,10 @@ function t2Bicep(n) {
   return [...header, ...lines].join('\n').trimEnd() + '\n';
 }
 
-async function t2ExportBicep() {
-  const n = T2.node;
-  if (!n) return;
-  const content = t2Bicep(n);
-  const suggestedName = `${n.name.replace(/[\\/:*?"<>|]/g, '_')}-access.bicep`;
+async function saveFile(content, suggestedName, description, mimeType, extension) {
   if (window.showSaveFilePicker) {
     try {
-      const handle = await window.showSaveFilePicker({ suggestedName, types: [{ description: 'Bicep file', accept: { 'text/plain': ['.bicep'] } }] });
+      const handle = await window.showSaveFilePicker({ suggestedName, types: [{ description, accept: { [mimeType]: [extension] } }] });
       const writable = await handle.createWritable();
       await writable.write(content);
       await writable.close();
@@ -845,9 +839,20 @@ async function t2ExportBicep() {
     }
     return;
   }
-  const link = el('a', { href: URL.createObjectURL(new Blob([content], { type: 'text/plain' })), download: suggestedName });
+  const link = el('a', { href: URL.createObjectURL(new Blob([content], { type: mimeType })), download: suggestedName });
   link.click();
   URL.revokeObjectURL(link.href);
+}
+
+function t2ExportBicep() {
+  const n = T2.node;
+  if (!n) return;
+  return saveFile(t2Bicep(n), `${n.name.replace(/[\\/:*?"<>|]/g, '_')}-access.bicep`, 'Bicep file', 'text/plain', '.bicep');
+}
+
+function saveReport() {
+  const name = decodeURIComponent(location.pathname.split('/').pop() || '') || 'AccessExplorer.html';
+  return saveFile(REPORT_SOURCE, name, 'HTML report', 'text/html', '.html');
 }
 
 // ---------- Tab 3: per user details ----------
@@ -897,8 +902,8 @@ function renderTab3() {
 function renderTab4() {
   const select = $('#t4-select');
   const roles = (raw.roles || []).slice().sort((a, b) => a.Name.localeCompare(b.Name));
-  select.replaceChildren(el('option', { value: '', text: roles.length ? 'Select a role…' : 'Load AzureRoleDefinitions.csv' }),
-    ...roles.map(r => el('option', { value: r.Id, text: r.Name + (r.IsCustom === 'True' ? ' (custom)' : '') })));
+  select.replaceChildren(el('option', { value: '', text: roles.length ? 'Select a role…' : 'No role data in this report' }),
+    ...roles.map(r => el('option', { value: r.Id, text: r.Name + (r.IsCustom === true ? ' (custom)' : '') })));
   placeholder($('#t4-role'), 'Select a role.');
 }
 
@@ -906,12 +911,12 @@ function t4Show() {
   const role = (raw.roles || []).find(r => r.Id === $('#t4-select').value);
   if (!role) return placeholder($('#t4-role'), 'Select a role.');
   const section = (title, value) => {
-    const items = splitList(value);
+    const items = value || [];
     return el('div', { class: 'perm-section' }, el('h4', { text: `${title} (${items.length})` }),
       items.length ? el('ul', { class: 'perm' }, items.map(i => el('li', { text: i }))) : el('div', { class: 'hint', text: 'None' }));
   };
   show($('#t4-role'),
-    kv([['Name', role.Name], ['ID', el('span', { class: 'mono', text: role.Id })], ['Custom role', role.IsCustom === 'True' ? 'Yes' : 'No'], ['Description', role.Description || 'Not provided']]),
+    kv([['Name', role.Name], ['ID', el('span', { class: 'mono', text: role.Id })], ['Custom role', role.IsCustom === true ? 'Yes' : 'No'], ['Description', role.Description || 'Not provided']]),
     section('Actions', role.Actions), section('NotActions', role.NotActions),
     section('DataActions', role.DataActions), section('NotDataActions', role.NotDataActions),
     section('Assignable scopes', role.AssignableScopes));
@@ -919,8 +924,6 @@ function t4Show() {
 
 // ---------- wiring ----------
 function refresh() {
-  $('#file-status').replaceChildren(...Object.entries(FILES).map(([k, f]) =>
-    el('span', { class: 'chip' + (raw[k] ? ' ok' : ''), text: `${raw[k] ? '✓' : '○'} ${f.name}${raw[k] ? ` (${raw[k].length})` : ''}` })));
   buildModel();
   renderTab1();
   renderTab2();
@@ -933,6 +936,15 @@ T3.combo = createCombo($('#t3-combo'), 'Search users…', t3SelectUser);
 ['#t1-inherited', '#t1-group', '#t1-eligible', '#t1-active'].forEach(id => $(id).addEventListener('change', t1Highlight));
 $('#t2-inherited').addEventListener('change', () => { t2Highlight(); t2RenderAccess(); });
 $('#t2-bicep').addEventListener('click', t2ExportBicep);
+$('#save-report').addEventListener('click', saveReport);
+function setTheme(light) {
+  if (light) delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = 'dark';
+  $('#theme-toggle').checked = light;
+  try { localStorage.setItem('aae-theme', light ? 'light' : 'dark'); } catch { /* storage unavailable */ }
+}
+$('#theme-toggle').addEventListener('change', e => setTheme(e.target.checked));
+try { if (localStorage.getItem('aae-theme') === 'light') setTheme(true); } catch { /* storage unavailable */ }
 $('#t3-search').addEventListener('input', t3Render);
 $('#t4-select').addEventListener('change', t4Show);
 document.querySelectorAll('[data-expand]').forEach(b => b.addEventListener('click', () => (b.dataset.expand === 't1' ? T1 : T2).tree.setAll(false)));
@@ -951,7 +963,7 @@ function openUserAccess(userKey) {
 function openRole(name) {
   const role = (raw.roles || []).find(r => r.Name.toLowerCase() === name.toLowerCase());
   if (!role) {
-    alert(`Role "${name}" is not in the loaded role inventory. Load an updated AzureRoleDefinitions.csv.`);
+    alert(`Role "${name}" is not in the role inventory of this report. Re-run Start-AzureAccessExplorer to refresh it.`);
     return;
   }
   switchTab('tab4');
@@ -973,17 +985,7 @@ $('#about-btn').addEventListener('click', () => {
   $('#help-dialog').showModal();
 });
 $('#help-dialog').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
-$('#file-input').addEventListener('change', e => loadFiles(e.target.files));
-let dragDepth = 0;
-document.addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; document.body.classList.add('dragging'); });
-document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
-document.addEventListener('dragover', e => e.preventDefault());
-document.addEventListener('drop', e => {
-  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
-  loadFiles(e.dataTransfer.files);
-});
-
-tryAutoLoad();
+loadEmbeddedData();
 </script>
 </body>
 </html>

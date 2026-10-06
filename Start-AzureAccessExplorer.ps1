@@ -46,26 +46,26 @@ function Start-AzureAccessExplorer {
 
     # Run exports
     $exports = [ordered]@{
-        'EntraUsers.csv'           = 'Export-EntraUser'
-        'EntraGroups.csv'          = 'Export-EntraGroup'
-        'AzureEstate.csv'          = 'Export-AzureEstate'
-        'AzureRoleDefinitions.csv' = 'Export-AzureRoleDefinition'
+        'EntraUsers.json.gz'           = 'Export-EntraUser'
+        'EntraGroups.json.gz'          = 'Export-EntraGroup'
+        'AzureEstate.json.gz'          = 'Export-AzureEstate'
+        'AzureRoleDefinitions.json.gz' = 'Export-AzureRoleDefinition'
     }
     $null = New-Item -Path $OutputPath -ItemType Directory -Force
     $OutputPath = (Resolve-Path $OutputPath).Path
 
     foreach ($file in $exports.Keys) {
         Write-Verbose "Exporting $file" -Verbose
-        . (Join-Path $PSScriptRoot "$($exports[$file]).ps1")
-        $csvPath = Join-Path $OutputPath $file
-        Remove-Item -Path $csvPath -Force -ErrorAction SilentlyContinue
-        & $exports[$file] -Path $csvPath
+        . (Join-Path $PSScriptRoot "functions\$($exports[$file]).ps1")
+        $filePath = Join-Path $OutputPath $file
+        Remove-Item -Path $filePath -Force -ErrorAction SilentlyContinue
+        & $exports[$file] -Path $filePath
     }
 
     $tenantName = (Get-AzTenant -TenantId $tenantId).Name
     if (-not $tenantName) { $tenantName = $tenantId }
     . (Join-Path $PSScriptRoot 'Update-AzureAccessExplorerReport.ps1')
-    $null = Update-AzureAccessExplorerReport -OutputPath $OutputPath -TenantName $tenantName
+    $null = Update-AzureAccessExplorerReport -OutputPath $OutputPath -TenantName $tenantName -TenantId $tenantId
 }
 
 # Run when the script is executed, but not when it is dot-sourced

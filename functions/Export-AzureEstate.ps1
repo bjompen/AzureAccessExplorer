@@ -1,11 +1,13 @@
 #requires -Version 7.0
 #requires -Modules Az.Accounts, Az.Resources
 
+. (Join-Path $PSScriptRoot 'ExportCompressedJson.ps1')
+
 function Export-AzureEstate {
     [CmdletBinding()]
     param (
         [Parameter()]
-        [string]$Path = '.\AzureEstate.csv'
+        [string]$Path = '.\AzureEstate.json.gz'
     )
 
     Write-Information 'Status messages are partial progress information, not a continuous heartbeat. The export is still working; messages may pause during long API requests. Output is complete only when the export finishes.' -InformationAction Continue
@@ -60,70 +62,13 @@ function Export-AzureEstate {
         }
     }
 
-    # Resolve inheritance using actual ParentId links, including management-group ancestors.
-    function GetRoleAssignmentList {
-        param ([string]$Scope)
-        $ancestors = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-        $null = $ancestors.Add('')
-        $current = $Scope.TrimEnd('/')
-        while ($current -and $ancestors.Add($current)) {
-            $current = if ($items.ContainsKey($current)) { $items[$current].ParentId.TrimEnd('/') } else { '' }
-        }
-        # Child resources can inherit from a resource scope as well as from their resource group.
-        $current = $Scope.TrimEnd('/')
-        while ($current.Contains('/')) {
-            $current = $current.Substring(0, $current.LastIndexOf('/'))
-            $null = $ancestors.Add($current)
-        }
-        $assignments = @(
-            foreach ($ancestor in $ancestors) {
-                if (-not $rolesByScope.ContainsKey($ancestor)) { continue }
-                $rolesByScope[$ancestor].Values |
-                ForEach-Object {
-                    $schedule = $scheduleByAssignment[$_.RoleAssignmentName]
-                    [PSCustomObject]@{
-                        ObjectId   = $_.ObjectId
-                        ObjectType = $_.ObjectType
-                        Role       = $_.RoleDefinitionName
-                        Scope      = $_.Scope
-                        State      = if ($pim.Available) { 'Active' } else { $null }
-                        EndTime    = if ($pim.Available -and $schedule.EndDateTime) { ([datetime]$schedule.EndDateTime).ToUniversalTime().ToString('o') } else { $null }
-                        Condition  = $_.Condition
-                    }
-                }
-            }
-
-            if ($pim.Available) {
-                foreach ($ancestor in $ancestors) {
-                    if (-not $eligibleByScope.ContainsKey($ancestor)) { continue }
-                    $eligibleByScope[$ancestor].Values |
-                        ForEach-Object {
-                            [PSCustomObject]@{
-                                ObjectId   = $_.PrincipalId
-                                ObjectType = $_.PrincipalType
-                                Role       = $_.RoleDefinitionDisplayName
-                                Scope      = $_.Scope
-                                State      = 'Eligible'
-                                EndTime    = if ($_.EndDateTime) { ([datetime]$_.EndDateTime).ToUniversalTime().ToString('o') } else { $null }
-                                Condition  = $_.Condition
-                            }
-                        }
-                    }
-            }
-        )
-
-        ConvertTo-Json -InputObject $assignments -Depth 3 -Compress
-    }
-
     function NewEstateItem {
-        param ($Name, $Type, $Id, $Parent, $ParentId)
+        param ($Name, $Type, $Id, $ParentId)
         $items[$Id.TrimEnd('/')] = [PSCustomObject]@{
-            Name            = $Name
-            Type            = $Type
-            Id              = $Id
-            Parent          = $Parent
-            ParentId        = [string]$ParentId
-            RoleAssignments = $null
+            Id       = $Id
+            Name     = $Name
+            Type     = $Type
+            ParentId = [string]$ParentId
         }
     }
 
@@ -137,14 +82,14 @@ function Export-AzureEstate {
             $mgDetail.Children | Where-Object Type -match 'subscriptions$' | ForEach-Object {
                 $subscriptionParent[$_.Name] = $mgDetail
             }
-            NewEstateItem -Name $mgDetail.DisplayName -Type 'ManagementGroup' -Id $mgDetail.Id -Parent $mgDetail.ParentDisplayName -ParentId $mgDetail.ParentId
+            NewEstateItem -Name $mgDetail.DisplayName -Type 'ManagementGroup' -Id $mgDetail.Id -ParentId $mgDetail.ParentId
             GetScopeData -Scope $mgDetail.Id -AtScope
         }
 
         foreach ($sub in Get-AzSubscription -TenantId $originalContext.Tenant.Id) {
             $subId = "/subscriptions/$($sub.Id)"
             $parentMg = $subscriptionParent[$sub.Id]
-            NewEstateItem -Name $sub.Name -Type 'Subscription' -Id $subId -Parent $parentMg.DisplayName -ParentId $parentMg.Id
+            NewEstateItem -Name $sub.Name -Type 'Subscription' -Id $subId -ParentId $parentMg.Id
 
             $null = Set-AzContext -SubscriptionObject $sub
             GetScopeData -Scope $subId
@@ -157,26 +102,51 @@ function Export-AzureEstate {
                 $resourcesByGroup[$resource.ResourceGroupName].Add($resource)
             }
             foreach ($rg in Get-AzResourceGroup) {
-                NewEstateItem -Name $rg.ResourceGroupName -Type 'ResourceGroup' -Id $rg.ResourceId -Parent $sub.Name -ParentId $subId
+                NewEstateItem -Name $rg.ResourceGroupName -Type 'ResourceGroup' -Id $rg.ResourceId -ParentId $subId
 
                 foreach ($resource in $resourcesByGroup[$rg.ResourceGroupName]) {
-                    NewEstateItem -Name $resource.Name -Type $resource.ResourceType -Id $resource.ResourceId -Parent $rg.ResourceGroupName                     -ParentId $rg.ResourceId                }
-                Write-Information "[$(Get-Date -Format HH:mm:ss)] Completed subscription $($sub.Name); $($items.Count) estate items collected" -InformationAction Continue
+                    NewEstateItem -Name $resource.Name -Type $resource.ResourceType -Id $resource.ResourceId -ParentId $rg.ResourceId
+                }
             }
+            Write-Information "[$(Get-Date -Format HH:mm:ss)] Completed subscription $($sub.Name); $($items.Count) estate items collected" -InformationAction Continue
         }
     }
     finally {
         $null = Set-AzContext -Context $originalContext
     }
 
-    $count = 0
-    $items.Values | ForEach-Object {
-        $_.RoleAssignments = GetRoleAssignmentList -Scope $_.Id
-        $count++
-        if ($count -eq 1 -or $count % 100 -eq 0) {
-            Write-Information "[$(Get-Date -Format HH:mm:ss)] Building access rows: $count / $($items.Count)" -InformationAction Continue
+    # Assignments are stored once at their own scope; the viewer computes inheritance.
+    $assignments = @(
+        foreach ($assignment in $rolesByScope.Values.ForEach({ $_.Values })) {
+            $schedule = $scheduleByAssignment[$assignment.RoleAssignmentName]
+            [PSCustomObject]@{
+                ObjectId   = $assignment.ObjectId
+                ObjectType = $assignment.ObjectType
+                Role       = $assignment.RoleDefinitionName
+                Scope      = $assignment.Scope
+                State      = if ($pim.Available) { 'Active' } else { $null }
+                EndTime    = if ($pim.Available -and $schedule.EndDateTime) { ([datetime]$schedule.EndDateTime).ToUniversalTime().ToString('o') } else { $null }
+                Condition  = $assignment.Condition
+            }
         }
-        $_
-    } | Export-Csv -Path $Path -NoTypeInformation -Encoding utf8
-    Write-Information "[$(Get-Date -Format HH:mm:ss)] Exported $count estate items to $Path" -InformationAction Continue
+        foreach ($assignment in $eligibleByScope.Values.ForEach({ $_.Values })) {
+            [PSCustomObject]@{
+                ObjectId   = $assignment.PrincipalId
+                ObjectType = $assignment.PrincipalType
+                Role       = $assignment.RoleDefinitionDisplayName
+                Scope      = $assignment.Scope
+                State      = 'Eligible'
+                EndTime    = if ($assignment.EndDateTime) { ([datetime]$assignment.EndDateTime).ToUniversalTime().ToString('o') } else { $null }
+                Condition  = $assignment.Condition
+            }
+        }
+    )
+
+    ExportCompressedJson -Path $Path -Data ([ordered]@{
+            Kind        = 'estate'
+            ExportedAt  = (Get-Date).ToUniversalTime().ToString('o')
+            Resources   = @($items.Values)
+            Assignments = $assignments
+        })
+    Write-Information "[$(Get-Date -Format HH:mm:ss)] Exported $($items.Count) estate items and $($assignments.Count) role assignments to $Path" -InformationAction Continue
 }
