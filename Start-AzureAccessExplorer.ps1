@@ -10,6 +10,14 @@ function Start-AzureAccessExplorer {
 
     $ErrorActionPreference = 'Stop'
 
+    Write-Information @'
+Required access:
+Azure: Reader at the tenant root management group.
+Microsoft Graph (delegated, admin consent): User.Read.All, Group.Read.All, GroupMember.Read.All.
+Enterprise applications: Microsoft Azure PowerShell; Microsoft Graph Command Line Tools (also called Microsoft Graph PowerShell).
+If using PIM, remember to activate the required roles before exporting.
+'@ -InformationAction Continue
+
     # Pick an existing Azure connection or create a new one
     $contexts = @(Get-AzContext -ListAvailable | Sort-Object { $_.Account.Id }, { $_.Tenant.Id } -Unique)
     $context = $null

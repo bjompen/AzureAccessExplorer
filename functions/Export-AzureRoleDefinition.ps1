@@ -12,18 +12,41 @@ function Export-AzureRoleDefinition {
 
     Write-Information 'Status messages are partial progress information, not a continuous heartbeat. The export is still working; messages may pause during long API requests. Output is complete only when the export finishes.' -InformationAction Continue
 
+    $definitions = @{}
+    foreach ($role in Get-AzRoleDefinition -ErrorAction Stop | Where-Object { -not $_.IsCustom }) {
+        $definitions[$role.Id.ToString().ToLowerInvariant()] = $role
+    }
+
+    $context = Get-AzContext
+    $scopes = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($managementGroup in Get-AzManagementGroup -ErrorAction Stop) {
+        $null = $scopes.Add($managementGroup.Id)
+    }
+    foreach ($subscription in Get-AzSubscription -TenantId $context.Tenant.Id -ErrorAction Stop) {
+        $null = $scopes.Add("/subscriptions/$($subscription.Id)")
+    }
+
+    $scopeCount = 0
+    foreach ($scope in $scopes) {
+        $scopeCount++
+        Write-Information "[$(Get-Date -Format HH:mm:ss)] Fetching custom role definitions at $scope ($scopeCount / $($scopes.Count))" -InformationAction Continue
+        foreach ($role in Get-AzRoleDefinition -Scope $scope -Custom -ErrorAction Stop) {
+            $definitions[$role.Id.ToString().ToLowerInvariant()] = $role
+        }
+    }
+
     $roles = @(
-        Get-AzRoleDefinition | ForEach-Object {
+        foreach ($role in $definitions.Values) {
             [PSCustomObject]@{
-                Id               = $_.Id
-                Name             = $_.Name
-                IsCustom         = [bool]$_.IsCustom
-                Description      = $_.Description
-                Actions          = @($_.Permissions.Actions | Sort-Object -Unique)
-                NotActions       = @($_.Permissions.NotActions | Sort-Object -Unique)
-                DataActions      = @($_.Permissions.DataActions | Sort-Object -Unique)
-                NotDataActions   = @($_.Permissions.NotDataActions | Sort-Object -Unique)
-                AssignableScopes = @($_.AssignableScopes)
+                Id               = $role.Id
+                Name             = $role.Name
+                IsCustom         = [bool]$role.IsCustom
+                Description      = $role.Description
+                Actions          = @($role.Permissions.Actions | Sort-Object -Unique)
+                NotActions       = @($role.Permissions.NotActions | Sort-Object -Unique)
+                DataActions      = @($role.Permissions.DataActions | Sort-Object -Unique)
+                NotDataActions   = @($role.Permissions.NotDataActions | Sort-Object -Unique)
+                AssignableScopes = @($role.AssignableScopes)
             }
         }
     )
