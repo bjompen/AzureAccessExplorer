@@ -7,7 +7,11 @@ function Export-AzureRoleDefinition {
     [CmdletBinding()]
     param (
         [Parameter()]
-        [string]$Path = '.\AzureRoleDefinitions.json.gz'
+        [string]$Path = '.\AzureRoleDefinitions.json.gz',
+
+        # Management group ID (not display name) to start from. Defaults to all management groups visible to the user.
+        [Parameter()]
+        [string]$ManagementGroupId
     )
 
     Write-Information 'Status messages are partial progress information, not a continuous heartbeat. The export is still working; messages may pause during long API requests. Output is complete only when the export finishes.' -InformationAction Continue
@@ -19,11 +23,25 @@ function Export-AzureRoleDefinition {
 
     $context = Get-AzContext
     $scopes = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($managementGroup in Get-AzManagementGroup -ErrorAction Stop) {
-        $null = $scopes.Add($managementGroup.Id)
+    if ($ManagementGroupId) {
+        $pending = [System.Collections.Generic.Queue[string]]::new()
+        $pending.Enqueue($ManagementGroupId)
+        while ($pending.Count) {
+            $managementGroup = Get-AzManagementGroup -GroupName $pending.Dequeue() -Expand -ErrorAction Stop
+            $null = $scopes.Add($managementGroup.Id)
+            foreach ($child in $managementGroup.Children) {
+                if ($child.Type -match 'subscriptions$') { $null = $scopes.Add("/subscriptions/$($child.Name)") }
+                elseif ($child.Type -match 'managementGroups$') { $pending.Enqueue($child.Name) }
+            }
+        }
     }
-    foreach ($subscription in Get-AzSubscription -TenantId $context.Tenant.Id -ErrorAction Stop) {
-        $null = $scopes.Add("/subscriptions/$($subscription.Id)")
+    else {
+        foreach ($managementGroup in Get-AzManagementGroup -ErrorAction Stop) {
+            $null = $scopes.Add($managementGroup.Id)
+        }
+        foreach ($subscription in Get-AzSubscription -TenantId $context.Tenant.Id -ErrorAction Stop) {
+            $null = $scopes.Add("/subscriptions/$($subscription.Id)")
+        }
     }
 
     $scopeCount = 0

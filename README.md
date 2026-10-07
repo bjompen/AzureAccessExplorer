@@ -44,7 +44,7 @@ PIM schedule details are included only when the tenant supports the relevant PIM
 
 | Permission | Used for |
 |---|---|
-| `User.Read.All` | Read users and their direct group memberships |
+| `User.Read.All` | Read users |
 | `Group.Read.All` | Read groups |
 | `GroupMember.Read.All` | Read group members and owners |
 
@@ -90,6 +90,8 @@ If using hidden group memberships, the current script does not request `Member.R
 4. If prompted, sign in to Microsoft Graph and approve the requested delegated scopes. Tenant admin consent must already be granted (or be granted by an authorized administrator).
 5. The scripts write the compressed JSON exports and open a self-contained HTML report in `.\AccessExplorerReport`.
 
+Connections opened by the script are disconnected when it finishes, including if an export fails. Existing Azure and Microsoft Graph connections reused by the script are left open.
+
 You can choose another output folder by dot-sourcing the script and calling the function:
 
 ```powershell
@@ -104,6 +106,15 @@ Start-AzureAccessExplorer -OutputPath 'C:\Reports\AzureAccess'
 - Re-run the estate export after upgrading to obtain assignment IDs, role definition IDs, schedule dates and explicit classifications. Rebuilding an old report cannot recover missing PIM data; older records without an end time are shown as unknown.
 
 - `Export-AzureRoleDefinition` collects built-in roles and queries custom role definitions at each exported management group and subscription scope, then deduplicates them by role definition ID. The signed-in identity must be able to read role definitions at those scopes.
+- `Export-AzureEstate` and `Export-AzureRoleDefinition` accept `-ManagementGroupId` to start from a specific management group (and its descendants) instead of all management groups visible to the user. Use the management group ID, not its display name. If listing management groups fails with a `Microsoft.Management/register/action` authorization error, `Export-AzureEstate` stops with instructions for running the exports manually:
+
+  ```powershell
+  . .\functions\Export-AzureEstate.ps1; Export-AzureEstate -ManagementGroupId '<management group ID>' -Path '.\AccessExplorerReport\AzureEstate.json.gz'
+  . .\functions\Export-AzureRoleDefinition.ps1; Export-AzureRoleDefinition -ManagementGroupId '<management group ID>' -Path '.\AccessExplorerReport\AzureRoleDefinitions.json.gz'
+  . .\Update-AzureAccessExplorerReport.ps1; Update-AzureAccessExplorerReport -OutputPath '.\AccessExplorerReport'
+  ```
+
+- `Export-EntraDirectory` reads users and groups once, reads each group's direct members and owners, and maps users' direct group memberships from those member lists. It still writes separate user and group exports.
 - Microsoft Graph v1.0 has known limitations for some service-principal group members/owners and for groups synchronized from on-premises or created through Exchange. The export cannot include objects the API does not return.
 - The report reflects the permissions and tenant data visible to the signed-in identity at export time.
 
@@ -114,6 +125,7 @@ Start-AzureAccessExplorer -OutputPath 'C:\Reports\AzureAccess'
 - [Assign Azure roles in the portal](https://learn.microsoft.com/azure/role-based-access-control/role-assignments-portal)
 - [Azure Reader built-in role](https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/general#reader)
 - [Activate Azure resource roles in PIM](https://learn.microsoft.com/entra/id-governance/privileged-identity-management/pim-resource-roles-activate-your-roles)
-- [Microsoft Graph: list users' direct memberships](https://learn.microsoft.com/graph/api/user-list-memberof?view=graph-rest-1.0)
+- [Microsoft Graph: list users](https://learn.microsoft.com/graph/api/user-list?view=graph-rest-1.0)
+- [Microsoft Graph: list groups](https://learn.microsoft.com/graph/api/group-list?view=graph-rest-1.0)
 - [Microsoft Graph: list group members](https://learn.microsoft.com/graph/api/group-list-members?view=graph-rest-1.0)
 - [Microsoft Graph: list group owners](https://learn.microsoft.com/graph/api/group-list-owners?view=graph-rest-1.0)

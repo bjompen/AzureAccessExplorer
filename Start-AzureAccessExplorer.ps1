@@ -37,43 +37,62 @@ If using PIM, remember to activate the required roles before exporting.
         $context = $contexts[$choice - 1]
     }
 
-    if ($context) {
-        $null = Set-AzContext -Context $context
-    }
-    else {
-        $tenantId = Read-Host 'Enter tenant ID'
-        $null = Connect-AzAccount -TenantId $tenantId
-    }
-    $tenantId = (Get-AzContext).Tenant.Id
+    $connectedAzureContext = $null
+    $connectedGraph = $false
+    try {
+        if ($context) {
+            $null = Set-AzContext -Context $context
+        }
+        else {
+            $tenantId = Read-Host 'Enter tenant ID'
+            $null = Connect-AzAccount -TenantId $tenantId
+            $connectedAzureContext = Get-AzContext
+        }
+        $tenantId = (Get-AzContext).Tenant.Id
 
-    if ((Get-MgContext).TenantId -ne $tenantId) {
-        Connect-MgGraph -TenantId $tenantId -Scopes 'User.Read.All', 'Group.Read.All', 'GroupMember.Read.All' -NoWelcome
+        if ((Get-MgContext).TenantId -ne $tenantId) {
+            Connect-MgGraph -TenantId $tenantId -Scopes 'User.Read.All', 'Group.Read.All', 'GroupMember.Read.All' -NoWelcome
+            $connectedGraph = $true
+        }
+
+        if (-not $PSCmdlet.ShouldProcess($OutputPath, 'Export Azure access data and open report')) { return }
+
+        # Run exports
+        $null = New-Item -Path $OutputPath -ItemType Directory -Force
+        $OutputPath = (Resolve-Path $OutputPath).Path
+        $paths = @{}
+        foreach ($file in 'EntraUsers.json.gz', 'EntraGroups.json.gz', 'AzureEstate.json.gz', 'AzureRoleDefinitions.json.gz') {
+            $paths[$file] = Join-Path $OutputPath $file
+            Remove-Item -Path $paths[$file] -Force -ErrorAction SilentlyContinue
+        }
+        foreach ($function in 'Export-EntraDirectory', 'Export-AzureEstate', 'Export-AzureRoleDefinition') {
+            . (Join-Path $PSScriptRoot "functions\$function.ps1")
+        }
+
+        Write-Verbose 'Exporting EntraUsers.json.gz and EntraGroups.json.gz' -Verbose
+        Export-EntraDirectory -UserPath $paths['EntraUsers.json.gz'] -GroupPath $paths['EntraGroups.json.gz']
+        Write-Verbose 'Exporting AzureEstate.json.gz' -Verbose
+        Export-AzureEstate -Path $paths['AzureEstate.json.gz']
+        Write-Verbose 'Exporting AzureRoleDefinitions.json.gz' -Verbose
+        Export-AzureRoleDefinition -Path $paths['AzureRoleDefinitions.json.gz']
+
+        $tenantName = (Get-AzTenant -TenantId $tenantId).Name
+        if (-not $tenantName) { $tenantName = $tenantId }
+        . (Join-Path $PSScriptRoot 'Update-AzureAccessExplorerReport.ps1')
+        $null = Update-AzureAccessExplorerReport -OutputPath $OutputPath -TenantName $tenantName -TenantId $tenantId
     }
-
-    if (-not $PSCmdlet.ShouldProcess($OutputPath, 'Export Azure access data and open report')) { return }
-
-    # Run exports
-    $exports = [ordered]@{
-        'EntraUsers.json.gz'           = 'Export-EntraUser'
-        'EntraGroups.json.gz'          = 'Export-EntraGroup'
-        'AzureEstate.json.gz'          = 'Export-AzureEstate'
-        'AzureRoleDefinitions.json.gz' = 'Export-AzureRoleDefinition'
+    finally {
+        try {
+            if ($connectedGraph) {
+                $null = Disconnect-MgGraph
+            }
+        }
+        finally {
+            if ($connectedAzureContext) {
+                $null = Disconnect-AzAccount -AzureContext $connectedAzureContext
+            }
+        }
     }
-    $null = New-Item -Path $OutputPath -ItemType Directory -Force
-    $OutputPath = (Resolve-Path $OutputPath).Path
-
-    foreach ($file in $exports.Keys) {
-        Write-Verbose "Exporting $file" -Verbose
-        . (Join-Path $PSScriptRoot "functions\$($exports[$file]).ps1")
-        $filePath = Join-Path $OutputPath $file
-        Remove-Item -Path $filePath -Force -ErrorAction SilentlyContinue
-        & $exports[$file] -Path $filePath
-    }
-
-    $tenantName = (Get-AzTenant -TenantId $tenantId).Name
-    if (-not $tenantName) { $tenantName = $tenantId }
-    . (Join-Path $PSScriptRoot 'Update-AzureAccessExplorerReport.ps1')
-    $null = Update-AzureAccessExplorerReport -OutputPath $OutputPath -TenantName $tenantName -TenantId $tenantId
 }
 
 # Run when the script is executed, but not when it is dot-sourced

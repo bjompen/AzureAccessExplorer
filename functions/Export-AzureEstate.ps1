@@ -7,7 +7,11 @@ function Export-AzureEstate {
     [CmdletBinding()]
     param (
         [Parameter()]
-        [string]$Path = '.\AzureEstate.json.gz'
+        [string]$Path = '.\AzureEstate.json.gz',
+
+        # Management group ID (not display name) to start from. Defaults to all management groups visible to the user.
+        [Parameter()]
+        [string]$ManagementGroupId
     )
 
     Write-Information 'Status messages are partial progress information, not a continuous heartbeat. The export is still working; messages may pause during long API requests. Output is complete only when the export finishes.' -InformationAction Continue
@@ -107,16 +111,41 @@ function Export-AzureEstate {
 
     try {
         Write-Information "[$(Get-Date -Format HH:mm:ss)] Discovering management groups" -InformationAction Continue
-        foreach ($mg in Get-AzManagementGroup) {
-            $mgDetail = Get-AzManagementGroup -GroupName $mg.Name -Expand
-            $mgDetail.Children | Where-Object Type -match 'subscriptions$' | ForEach-Object {
-                $subscriptionParent[$_.Name] = $mgDetail
+        try {
+            $pending = [System.Collections.Generic.Queue[string]]::new()
+            if ($ManagementGroupId) { $pending.Enqueue($ManagementGroupId) }
+            else { foreach ($mg in Get-AzManagementGroup -ErrorAction Stop) { $pending.Enqueue($mg.Name) } }
+
+            while ($pending.Count) {
+                $mgDetail = Get-AzManagementGroup -GroupName $pending.Dequeue() -Expand -ErrorAction Stop
+                foreach ($child in $mgDetail.Children) {
+                    if ($child.Type -match 'subscriptions$') { $subscriptionParent[$child.Name] = $mgDetail }
+                    elseif ($ManagementGroupId -and $child.Type -match 'managementGroups$') { $pending.Enqueue($child.Name) }
+                }
+                NewEstateItem -Name $mgDetail.DisplayName -Type 'ManagementGroup' -Id $mgDetail.Id -ParentId $mgDetail.ParentId
+                GetScopeData -Scope $mgDetail.Id -AtScope
             }
-            NewEstateItem -Name $mgDetail.DisplayName -Type 'ManagementGroup' -Id $mgDetail.Id -ParentId $mgDetail.ParentId
-            GetScopeData -Scope $mgDetail.Id -AtScope
+        }
+        catch {
+            if ($_.Exception.Message -notmatch 'Microsoft\.Management/register/action') { throw }
+            $message = @"
+Management groups could not be listed: the signed-in user is not authorized to perform 'Microsoft.Management/register/action' or the scope is invalid.
+The Azure exports must be run manually, starting from a management group you can read:
+1. Find the management group ID (not the display name) in the Azure portal under 'Management groups'.
+2. In PowerShell 7, from the repository root, run:
+   . .\functions\Export-EntraDirectory.ps1; Export-EntraDirectory   # only if the Entra exports are missing
+   . .\functions\Export-AzureEstate.ps1; Export-AzureEstate -ManagementGroupId '<management group ID>' -Path '.\AccessExplorerReport\AzureEstate.json.gz'
+   . .\functions\Export-AzureRoleDefinition.ps1; Export-AzureRoleDefinition -ManagementGroupId '<management group ID>' -Path '.\AccessExplorerReport\AzureRoleDefinitions.json.gz'
+   . .\Update-AzureAccessExplorerReport.ps1; Update-AzureAccessExplorerReport -OutputPath '.\AccessExplorerReport'
+Original error: $($_.Exception.Message)
+"@
+            $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
+                    [System.InvalidOperationException]::new($message), 'ManagementGroupListingNotAuthorized',
+                    [System.Management.Automation.ErrorCategory]::PermissionDenied, $null))
         }
 
         foreach ($sub in Get-AzSubscription -TenantId $originalContext.Tenant.Id) {
+            if ($ManagementGroupId -and -not $subscriptionParent.ContainsKey($sub.Id)) { continue }
             $subId = "/subscriptions/$($sub.Id)"
             $parentMg = $subscriptionParent[$sub.Id]
             NewEstateItem -Name $sub.Name -Type 'Subscription' -Id $subId -ParentId $parentMg.Id
