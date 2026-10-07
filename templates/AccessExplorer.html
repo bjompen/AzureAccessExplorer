@@ -234,7 +234,7 @@
     <li><b>Include inherited</b>: include access inherited from a parent scope (management group, subscription or resource group). When unchecked, only assignments made directly on the resource count.</li>
     <li><b>Include group access</b>: include access granted through group membership, including nested groups. When unchecked, only assignments made to the user count.</li>
     <li><b>Include eligible</b>: include PIM eligible assignments that must be activated before use.</li>
-    <li><b>Include current active</b>: include time-bound active assignments (such as an activated eligible role) that have an end time.</li>
+    <li><b>Include current active</b>: include active time-bound assignments, including activated PIM roles. Active permanent assignments remain visible. Unknown assignments remain visible because their duration could not be determined.</li>
   </ul>
   <h3>Resource tree legend</h3>
   <ul>
@@ -260,7 +260,7 @@
     <li><b>Checked</b>: the Access list also includes assignments inherited from parent scopes. The tree has no highlights.</li>
   </ul>
   <h3>Export as Bicep</h3>
-  <p>When <b>Include inherited</b> is unchecked and an item is selected, <b>Export access as Bicep</b> saves the direct role assignments as <code>&lt;resourceName&gt;-access.bicep</code>. The file header shows the deployment command to use. For individual resources, replace the <code>API-VERSION</code> placeholder with a valid API version before deploying. PIM eligible assignments and roles not found in the role export are listed as skipped comments. Time-limited active assignments are exported as permanent.</p>
+  <p>When <b>Include inherited</b> is unchecked and an item is selected, <b>Export access as Bicep</b> saves the direct role assignments as <code>&lt;resourceName&gt;-access.bicep</code>. The file header shows the deployment command to use. For individual resources, replace the <code>API-VERSION</code> placeholder with a valid API version before deploying. Eligible assignments, assignments with unknown duration and roles not found in the role export are listed as skipped comments. Active time-bound assignments are exported as permanent.</p>
   <h3>Resource tree legend</h3>
   <ul>
     <li><span class="legend-hl">Highlighted</span> items (only when Include inherited is unchecked) have role assignments set directly on them.</li>
@@ -401,10 +401,12 @@ function buildModel() {
     const item = {
       principalKey: norm(a.ObjectId), principalId: a.ObjectId, principalType: a.ObjectType || '',
       role: a.Role || '', scope: a.Scope || '', scopeKey: norm(a.Scope),
-      state: a.State || 'Active', endTime: a.EndTime || null, condition: a.Condition || null
+      state: a.State || 'Active', startTime: a.StartTime || null, endTime: a.EndTime || null, condition: a.Condition || null,
+      assignmentId: a.AssignmentId || '', roleDefinitionId: a.RoleDefinitionId || '', assignmentType: a.AssignmentType || ''
     };
-    item.kind = item.state === 'Eligible' ? 'Eligible' : (item.endTime ? 'Active' : 'Permanent');
-    const key = [item.principalKey, item.role, item.scopeKey, item.state].join('|');
+    item.kind = ({ Eligible: 'Eligible', ActiveTimeBound: 'Active', ActivePermanent: 'Permanent', Unknown: 'Unknown' })[a.Classification]
+      || (item.state === 'Eligible' ? 'Eligible' : (item.endTime ? 'Active' : 'Unknown'));
+    const key = [norm(item.assignmentId), item.principalKey, norm(item.roleDefinitionId) || item.role, item.scopeKey, item.kind, item.startTime, item.endTime, item.condition].join('|');
     if (unique.has(key)) continue;
     unique.set(key, item);
     if (!byScope.has(item.scopeKey)) byScope.set(item.scopeKey, []);
@@ -479,9 +481,10 @@ function viaLabel(chain) {
 }
 
 function kindLabel(a) {
-  if (a.kind === 'Permanent') return 'Permanent';
+  if (a.kind === 'Permanent') return 'Active permanent';
+  if (a.kind === 'Unknown') return 'Active (duration unknown; re-export to refresh PIM details)';
   if (a.kind === 'Eligible') return a.endTime ? `Eligible (eligibility ends ${fmtDate(a.endTime)})` : 'Eligible (no end date)';
-  return `Active until ${fmtDate(a.endTime)}`;
+  return a.endTime ? `Active time-bound until ${fmtDate(a.endTime)}` : 'Active time-bound (end time unavailable)';
 }
 
 function scopeName(a) {
@@ -684,12 +687,14 @@ function t1SelectNode(n) {
   show($('#t1-access'), matches.map(a => el('div', { class: 'assignment' },
     el('div', { class: 'role' },
       el('a', { href: '#', class: 'role-link', title: 'Show in Roles', onclick: e => { e.preventDefault(); openRole(a.role); } }, a.role),
-      el('span', { class: 'badge ' + a.kind, text: a.kind })),
+      el('span', { class: 'badge ' + a.kind, text: ({ Active: 'Active time-bound', Permanent: 'Active permanent' })[a.kind] || a.kind })),
     kv([
       ['Assignment', a.inherited ? `Inherited from ${scopeName(a)} (${scopeType(a.scope)})` : 'Direct'],
       ['Scope', el('span', { class: 'mono', text: a.scope })],
       ['Granted to', viaLabel(T1.principals.get(a.principalKey))],
       ['Status', kindLabel(a)],
+      a.startTime && ['Start time', fmtDate(a.startTime)],
+      a.assignmentType && ['PIM assignment type', a.assignmentType],
       ['Condition', a.condition ? el('code', { text: a.condition }) : 'None']
     ]))));
 }
@@ -712,7 +717,7 @@ function t2RenderAccess() {
   for (const a of n.assignments) {
     if (!inherited && a.inherited) continue;
     if (!principals.has(a.principalKey)) principals.set(a.principalKey, { key: a.principalKey, name: principalName(a), id: a.principalId, type: a.principalType, roles: new Set() });
-    principals.get(a.principalKey).roles.add(a.role + (a.kind === 'Eligible' ? ' (eligible)' : ''));
+    principals.get(a.principalKey).roles.add(`${a.role} (${kindLabel(a)})`);
   }
   const list = [...principals.values()].sort((a, b) => a.name.localeCompare(b.name));
   if (!list.length) return placeholder($('#t2-access'), 'No access assignments.');
@@ -794,16 +799,17 @@ function t2Bicep(n) {
   let index = 0;
   for (const a of n.assignments) {
     if (a.inherited) continue;
-    const key = [a.principalKey, a.role.toLowerCase(), a.kind].join('|');
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const key = [a.principalKey, norm(a.roleDefinitionId) || a.role.toLowerCase()].join('|');
     const label = `${principalName(a)} (${a.principalId}) - ${a.role}`;
     if (a.kind === 'Eligible') { skipped.push(`${label}: PIM eligible assignment`); continue; }
+    if (a.kind === 'Unknown') { skipped.push(`${label}: assignment duration unknown; re-export to refresh PIM details`); continue; }
+    if (seen.has(key)) continue;
     const role = (raw.roles || []).find(r => r.Name.toLowerCase() === a.role.toLowerCase());
     if (!role) { skipped.push(`${label}: role not found in AzureRoleDefinitions.json.gz`); continue; }
+    seen.add(key);
     const roleId = `${roleIdFunction}('Microsoft.Authorization/roleDefinitions', '${role.Id}')`;
     const type = BICEP_PRINCIPAL_TYPES.find(t => t.toLowerCase() === a.principalType.toLowerCase());
-    lines.push(`// ${bicepComment(label)}${a.kind === 'Active' ? ` - PIM active until ${a.endTime}, deployed as a permanent assignment` : ''}`);
+    lines.push(`// ${bicepComment(label)}${a.kind === 'Active' ? ` - active time-bound${a.endTime ? ` until ${a.endTime}` : ' (end time unavailable)'}, deployed as a permanent assignment` : ''}`);
     lines.push(`resource roleAssignment${index} 'Microsoft.Authorization/roleAssignments@2022-04-01' = {`);
     if (existing) lines.push(`  scope: ${existing}`);
     lines.push(`  name: guid(${scopeName}, '${a.principalId}', ${roleId})`, '  properties: {',
@@ -859,7 +865,7 @@ function saveReport() {
 const T3 = { combo: null, rows: [], sort: { key: 'name', dir: 1 } };
 const T3_COLUMNS = [
   ['name', 'Resource name'], ['type', 'Resource type'], ['id', 'Resource ID'],
-  ['role', 'Role'], ['status', 'Permanent / eligible'], ['via', 'Granted via']
+  ['role', 'Role'], ['status', 'Assignment status'], ['via', 'Granted via']
 ];
 
 function t3SelectUser(item) {
@@ -871,7 +877,7 @@ function t3SelectUser(item) {
   const principals = principalsFor(item.key);
   T3.rows = M.assignments.filter(a => principals.has(a.principalKey)).map(a => ({
     name: scopeName(a), type: scopeType(a.scope), id: a.scope, role: a.role,
-    status: a.kind === 'Permanent' ? 'Permanent' : kindLabel(a), via: viaLabel(principals.get(a.principalKey))
+    status: kindLabel(a), via: viaLabel(principals.get(a.principalKey))
   }));
   t3Render();
 }

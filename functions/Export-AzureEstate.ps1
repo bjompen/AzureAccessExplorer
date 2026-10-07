@@ -17,7 +17,40 @@ function Export-AzureEstate {
     $rolesByScope = @{}
     $eligibleByScope = @{}
     $scheduleByAssignment = @{}
+    $scheduleCopies = @{}
+    $conflictingScheduleIds = @{}
+    $schedulesByIdentity = @{}
+    $assignmentCounts = @{}
+    $snapshotTime = [datetimeoffset]::UtcNow
     $items = @{}
+
+    function GetAssignmentKey {
+        param ([string]$Id)
+        ($Id.TrimEnd('/') -split '/')[-1].ToLowerInvariant()
+    }
+
+    function GetIdentityKey {
+        param ([string]$PrincipalId, [string]$RoleDefinitionId, [string]$Scope)
+        "$($PrincipalId.ToLowerInvariant())|$(GetAssignmentKey $RoleDefinitionId)|$($Scope.TrimEnd('/').ToLowerInvariant())"
+    }
+
+    function IndexActiveSchedule {
+        param ($Schedule, [string]$QueryScope)
+        $id = $Schedule.Id.TrimEnd('/').ToLowerInvariant()
+        $direct = $QueryScope.TrimEnd('/') -ieq $Schedule.Scope.TrimEnd('/')
+        $signature = @(
+            $Schedule.AssignmentType, $Schedule.StartDateTime, $Schedule.EndDateTime,
+            $Schedule.Status, $Schedule.OriginRoleAssignmentId,
+            $Schedule.PrincipalId, $Schedule.RoleDefinitionId, $Schedule.Scope
+        ) | ConvertTo-Json -Compress
+        $existing = $scheduleCopies[$id]
+        if (-not $existing -or ($direct -and -not $existing.Direct)) {
+            $scheduleCopies[$id] = @{ Schedule = $Schedule; Direct = $direct; Signature = $signature; Conflict = $false }
+        }
+        elseif ($direct -eq $existing.Direct -and $signature -ne $existing.Signature) {
+            $existing.Conflict = $true
+        }
+    }
 
     function GetPimData {
         param ([string]$Command, [string]$Scope, [switch]$AtScope)
@@ -51,10 +84,7 @@ function Export-AzureEstate {
         Write-Information "[$(Get-Date -Format HH:mm:ss)] Fetching PIM active schedules: $Scope" -InformationAction Continue
         $activeSchedules = GetPimData -Command 'Get-AzRoleAssignmentScheduleInstance' -Scope $Scope -AtScope:$AtScope
         foreach ($schedule in $activeSchedules) {
-            if ($schedule.OriginRoleAssignmentId) {
-                $assignmentId = ($schedule.OriginRoleAssignmentId.TrimEnd('/') -split '/')[-1]
-                $scheduleByAssignment[$assignmentId] = $schedule
-            }
+            IndexActiveSchedule -Schedule $schedule -QueryScope $Scope
         }
         if ($pim.Available) {
             Write-Information "[$(Get-Date -Format HH:mm:ss)] Fetching PIM eligible schedules: $Scope" -InformationAction Continue
@@ -115,32 +145,89 @@ function Export-AzureEstate {
         $null = Set-AzContext -Context $originalContext
     }
 
+    # Select direct-scope copies before filtering or indexing inherited responses.
+    foreach ($copy in $scheduleCopies.Values) {
+        $schedule = $copy.Schedule
+        if ($copy.Conflict) {
+            $conflictingScheduleIds[$schedule.Id] = $true
+            Write-Warning "Conflicting PIM schedule responses for $($schedule.Id); affected assignment duration is Unknown."
+        }
+        elseif (($schedule.StartDateTime -and [datetimeoffset]$schedule.StartDateTime -gt $snapshotTime) -or
+            ($schedule.EndDateTime -and [datetimeoffset]$schedule.EndDateTime -le $snapshotTime) -or
+            $schedule.Status -in 'Revoked', 'Canceled', 'Denied', 'Failed') { continue }
+        $identityKey = GetIdentityKey -PrincipalId $schedule.PrincipalId -RoleDefinitionId $schedule.RoleDefinitionId -Scope $schedule.Scope
+        if (-not $schedulesByIdentity.ContainsKey($identityKey)) { $schedulesByIdentity[$identityKey] = @{} }
+        $schedulesByIdentity[$identityKey][$schedule.Id] = $schedule
+        if ($schedule.OriginRoleAssignmentId) {
+            $assignmentId = GetAssignmentKey $schedule.OriginRoleAssignmentId
+            if (-not $scheduleByAssignment.ContainsKey($assignmentId)) { $scheduleByAssignment[$assignmentId] = @{} }
+            $scheduleByAssignment[$assignmentId][$schedule.Id] = $schedule
+        }
+    }
+
+    foreach ($assignment in $rolesByScope.Values.ForEach({ $_.Values })) {
+        $key = GetIdentityKey -PrincipalId $assignment.ObjectId -RoleDefinitionId $assignment.RoleDefinitionId -Scope $assignment.Scope
+        $assignmentCounts[$key]++
+    }
+
+    $unknownCount = 0
     # Assignments are stored once at their own scope; the viewer computes inheritance.
     $assignments = @(
         foreach ($assignment in $rolesByScope.Values.ForEach({ $_.Values })) {
-            $schedule = $scheduleByAssignment[$assignment.RoleAssignmentName]
+            $assignmentId = GetAssignmentKey ($assignment.RoleAssignmentId ?? $assignment.RoleAssignmentName)
+            $identityKey = GetIdentityKey -PrincipalId $assignment.ObjectId -RoleDefinitionId $assignment.RoleDefinitionId -Scope $assignment.Scope
+            $scheduleMatches = @($scheduleByAssignment[$assignmentId].Values)
+            $candidates = @($schedulesByIdentity[$identityKey].Values)
+            $scheduleMatches = @($scheduleMatches | Where-Object { $null -ne $_ })
+            $candidates = @($candidates | Where-Object { $null -ne $_ })
+            if (-not $scheduleMatches.Count -and $assignmentCounts[$identityKey] -eq 1 -and $candidates.Count -eq 1 -and
+                -not $candidates[0].OriginRoleAssignmentId) {
+                $scheduleMatches = $candidates
+            }
+            $schedule = if ($scheduleMatches.Count -eq 1) { $scheduleMatches[0] } else { $null }
+            $classification = if (-not $pim.Available -or $scheduleMatches.Count -gt 1 -or
+                ($schedule -and $conflictingScheduleIds.ContainsKey($schedule.Id)) -or
+                (-not $schedule -and @($candidates | Where-Object { -not $_.OriginRoleAssignmentId }).Count)) {
+                'Unknown'
+            }
+            elseif ($schedule.EndDateTime -or $schedule.AssignmentType -eq 'Activated') { 'ActiveTimeBound' }
+            else { 'ActivePermanent' }
+            if ($classification -eq 'Unknown') { $unknownCount++ }
             [PSCustomObject]@{
+                AssignmentId = $assignment.RoleAssignmentId ?? $assignment.RoleAssignmentName
+                RoleDefinitionId = $assignment.RoleDefinitionId
+                Classification = $classification
+                AssignmentType = $schedule.AssignmentType
+                StartTime  = if ($schedule.StartDateTime) { ([datetimeoffset]$schedule.StartDateTime).ToUniversalTime().ToString('o') } else { $null }
                 ObjectId   = $assignment.ObjectId
                 ObjectType = $assignment.ObjectType
                 Role       = $assignment.RoleDefinitionName
                 Scope      = $assignment.Scope
                 State      = if ($pim.Available) { 'Active' } else { $null }
-                EndTime    = if ($pim.Available -and $schedule.EndDateTime) { ([datetime]$schedule.EndDateTime).ToUniversalTime().ToString('o') } else { $null }
+                EndTime    = if ($schedule.EndDateTime) { ([datetimeoffset]$schedule.EndDateTime).ToUniversalTime().ToString('o') } else { $null }
                 Condition  = $assignment.Condition
             }
         }
         foreach ($assignment in $eligibleByScope.Values.ForEach({ $_.Values })) {
             [PSCustomObject]@{
+                AssignmentId = $assignment.Id
+                RoleDefinitionId = $assignment.RoleDefinitionId
+                Classification = 'Eligible'
+                AssignmentType = $null
+                StartTime  = if ($assignment.StartDateTime) { ([datetimeoffset]$assignment.StartDateTime).ToUniversalTime().ToString('o') } else { $null }
                 ObjectId   = $assignment.PrincipalId
                 ObjectType = $assignment.PrincipalType
                 Role       = $assignment.RoleDefinitionDisplayName
                 Scope      = $assignment.Scope
                 State      = 'Eligible'
-                EndTime    = if ($assignment.EndDateTime) { ([datetime]$assignment.EndDateTime).ToUniversalTime().ToString('o') } else { $null }
+                EndTime    = if ($assignment.EndDateTime) { ([datetimeoffset]$assignment.EndDateTime).ToUniversalTime().ToString('o') } else { $null }
                 Condition  = $assignment.Condition
             }
         }
     )
+    if ($unknownCount) {
+        Write-Warning "$unknownCount active assignments could not be classified reliably from PIM schedules; their classification is Unknown, not permanent."
+    }
 
     ExportCompressedJson -Path $Path -Data ([ordered]@{
             Kind        = 'estate'

@@ -67,6 +67,8 @@ To grant consent:
 
 If the application is not listed yet, run the script once to initiate the Microsoft Graph sign-in and provision the enterprise application, then have an administrator grant consent. The user can rerun the script after consent is granted.
 
+If Microsoft Graph Command Line Tools shows **Need admin approval** and says only an administrator can grant approval, your user account may need the **Cloud Application Administrator** Entra role to grant the requested delegated permissions. Ask an authorized administrator to grant consent on your behalf, or arrange for that role to be assigned to your account if you are responsible for granting consent. If the role is eligible through PIM, activate it first. This role is needed for granting consent, not for running exports after consent has been granted.
+
 The Microsoft Graph API is the **resource/API** whose delegated permissions are being consented to; **Microsoft Graph PowerShell** is the **client enterprise application** receiving that consent. In a restrictive directory, the signed-in user may also need an Entra directory role that allows reading the relevant user/group data.
 
 If using hidden group memberships, the current script does not request `Member.Read.Hidden`; those memberships are not guaranteed to be included.
@@ -96,6 +98,10 @@ Start-AzureAccessExplorer -OutputPath 'C:\Reports\AzureAccess'
 ```
 
 ## Export scope and limitations
+
+- Azure assignments distinguish eligibility, active time-bound access (including PIM activations), and active permanent access. **Include eligible** and **Include current active** independently control eligibility and active time-bound access; permanent access remains visible. If PIM data is unavailable or matching is ambiguous, duration is shown as **Unknown**, not permanent. Unknown assignments remain visible and are skipped by Bicep export.
+- PIM schedule responses queried at the assignment's own scope take precedence over inherited copies returned from child scopes, which can omit activation end times. Conflicting equally authoritative responses are reported as unknown.
+- Re-run the estate export after upgrading to obtain assignment IDs, role definition IDs, schedule dates and explicit classifications. Rebuilding an old report cannot recover missing PIM data; older records without an end time are shown as unknown.
 
 - `Export-AzureRoleDefinition` collects built-in roles and queries custom role definitions at each exported management group and subscription scope, then deduplicates them by role definition ID. The signed-in identity must be able to read role definitions at those scopes.
 - Microsoft Graph v1.0 has known limitations for some service-principal group members/owners and for groups synchronized from on-premises or created through Exchange. The export cannot include objects the API does not return.
