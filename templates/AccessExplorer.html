@@ -51,7 +51,7 @@
   main { flex: 1; min-height: 0; }
   .tab { display: none; height: 100%; }
   .tab.active { display: flex; }
-  .split.active { display: grid; grid-template-columns: minmax(0, 1fr) 440px; grid-template-rows: auto minmax(0, 1fr); }
+  .split.active { display: grid; grid-template-columns: minmax(0, 1fr) 8px minmax(0, min(var(--details-width, 440px), 70%)); grid-template-rows: auto minmax(0, 1fr); }
   .split .help-bar { grid-column: 1 / -1; }
   .help-bar { display: flex; padding: 6px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
   .single .help-bar { margin: -12px -16px 12px; }
@@ -71,7 +71,10 @@
   .legend-dim { opacity: .35; }
   .legend-notice { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--notice); color: #fff; font-size: 13px; font-weight: 700; vertical-align: middle; }
   .split .left { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 12px 16px; }
-  .split .details { width: 440px; flex-shrink: 0; border-left: 2px solid var(--border); padding: 12px 16px; overflow: auto; background: var(--surface-2); display: flex; flex-direction: column; gap: 12px; }
+  .split .details { min-width: 0; padding: 12px 16px; overflow: auto; background: var(--surface-2); display: flex; flex-direction: column; gap: 12px; }
+  .split-divider { cursor: col-resize; touch-action: none; background: var(--border); }
+  .split-divider:hover, .split-divider:focus-visible { background: var(--accent); outline: none; }
+  body.resizing { cursor: col-resize; user-select: none; }
   .single { flex-direction: column; padding: 12px 16px; overflow: auto; }
   .controls { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
   .controls label { display: flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
@@ -92,6 +95,9 @@
   .tree.filtering .node.dim { opacity: .35; }
   .tree.filtering .node.dim:hover { background: none; cursor: default; }
   .node.hl { background: var(--hl); border-color: var(--hl-border); font-weight: 600; }
+  .node.search-match { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .tree.filtering .node.dim.search-match { opacity: 1; cursor: pointer; }
+  .resource-search { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; width: 280px; max-width: 100%; }
   .node .highlight-notice { display: none; background: var(--notice); color: #fff; border-radius: 50%; width: 18px; height: 18px; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex-shrink: 0; }
   .tree li.collapsed > .node.has-highlight-descendant .highlight-notice { display: inline-flex; }
   .tree.filtering li.collapsed > .node.has-highlight-descendant { opacity: 1; }
@@ -157,7 +163,7 @@
   <section id="tab1" class="tab split active">
     <div class="help-bar"><button class="help-btn" type="button" data-help="tab1"><span class="q">?</span>Help</button></div>
     <div class="left">
-      <div class="controls"><div id="t1-combo"></div></div>
+      <div class="controls"><div id="t1-combo"></div><label>Find resource <input class="resource-search" id="t1-search" type="search" placeholder="Type at least 4 characters" autocomplete="off"></label></div>
       <div class="controls">
         <label><input type="checkbox" id="t1-inherited" checked> Include inherited</label>
         <label><input type="checkbox" id="t1-group" checked> Include group access</label>
@@ -178,6 +184,7 @@
   <section id="tab2" class="tab split">
     <div class="help-bar"><button class="help-btn" type="button" data-help="tab2"><span class="q">?</span>Help</button></div>
     <div class="left">
+      <div class="controls"><label>Find resource <input class="resource-search" id="t2-search" type="search" placeholder="Type at least 4 characters" autocomplete="off"></label></div>
       <div class="controls">
         <label><input type="checkbox" id="t2-inherited"> Include inherited</label>
         <button class="small" data-expand="t2">Expand all</button>
@@ -225,6 +232,7 @@
   <ul>
     <li>Type in the search box to find a user and select them. Only users with direct or group-based access to at least one resource are listed.</li>
     <li>The <b>User</b> box on the right shows the selected user's details and direct group memberships.</li>
+    <li><b>Find resource</b> outlines resources whose names contain the search text after at least four characters. Matching branches open automatically. Search does not change access filters or grant access to matching resources.</li>
     <li>Click a highlighted resource to show its details in <b>Resource</b> and how the user gets access in <b>Access</b>. This information stays until you select another resource.</li>
     <li>In <b>Access</b>, each entry shows the role, whether it is direct or inherited from a higher scope, whether it is granted to the user directly or through a group, whether it is permanent, eligible or active with an end time, and any conditions. Click a role name to open it on the <b>Roles</b> tab.</li>
     <li>Use <b>Expand all</b> / <b>Collapse all</b> to open or close the whole tree. Click the arrow or double-click a row to expand or collapse one level.</li>
@@ -252,6 +260,8 @@
     <li>Click any item in the resource tree. <b>Resource</b> shows its name, ID and type, and <b>Access</b> lists every user, group or service principal with access, their roles and their object ID.</li>
     <li>Eligible PIM roles are marked <i>(eligible)</i> in the Role column.</li>
     <li>Click a user name to open it on the <b>Per user access</b> tab with that user selected.</li>
+    <li><b>Find resource</b> outlines matching resource names after at least four characters and opens their parent branches, without changing assignment highlights.</li>
+    <li>Click <b>Name</b>, <b>Role</b>, or <b>Object ID</b> to sort the Access list; click again to reverse the order. <b>Granted via</b> identifies assignments to a group as <b>Group</b> and assignments to other principals as <b>Direct</b>. It is separate from scope inheritance.</li>
     <li>Use <b>Expand all</b> / <b>Collapse all</b> to open or close the whole tree. Click the arrow or double-click a row to expand or collapse one level.</li>
   </ul>
   <h3>Include inherited</h3>
@@ -613,6 +623,20 @@ function resourceCard(container, n) {
   show(container, kv([['Name', n.name], ['Resource ID', el('span', { class: 'mono', text: n.rawId })], ['Type', typeLabel(n.type)]]));
 }
 
+function resourceSearch(tree, inputId) {
+  const query = $(inputId).value.trim().toLowerCase();
+  const matches = new Set();
+  for (const n of M.nodes.values()) {
+    const match = query.length > 3 && n.name.toLowerCase().includes(query);
+    tree.rows.get(n.id).row.classList.toggle('search-match', match);
+    if (match) {
+      matches.add(n.id);
+      tree.expandTo(n);
+    }
+  }
+  return matches;
+}
+
 // ---------- Tab 1: per user access ----------
 const T1 = { tree: null, combo: null, user: null, principals: null };
 
@@ -651,7 +675,8 @@ function t1Highlight() {
     const n = M.nodes.get(id);
     if (!n.parent || !hit.has(n.parent.id)) T1.tree.expandTo(n);
   }
-  T1.tree.refreshHighlights(n => !!T1.user && t1Matches(n, { ...f, inherited: false }).length > 0);
+  const searchMatches = resourceSearch(T1.tree, '#t1-search');
+  T1.tree.refreshHighlights(n => searchMatches.has(n.id) || (!!T1.user && t1Matches(n, { ...f, inherited: false }).length > 0));
 }
 
 function t1SelectUser(item) {
@@ -681,7 +706,13 @@ function t1SelectNode(n) {
     return;
   }
   const matches = t1Matches(n);
-  if (!matches.length) return;
+  if (!matches.length) {
+    if (!T1.tree.rows.get(n.id).row.classList.contains('search-match')) return;
+    T1.tree.select(n.id);
+    resourceCard($('#t1-resource'), n);
+    placeholder($('#t1-access'), 'No access assignments match the selected user and access filters.');
+    return;
+  }
   T1.tree.select(n.id);
   resourceCard($('#t1-resource'), n);
   show($('#t1-access'), matches.map(a => el('div', { class: 'assignment' },
@@ -706,7 +737,7 @@ function renderTab1() {
 }
 
 // ---------- Tab 2: per resource access ----------
-const T2 = { tree: null, node: null };
+const T2 = { tree: null, node: null, sort: { key: 'name', dir: 1 } };
 
 function t2RenderAccess() {
   const n = T2.node;
@@ -719,10 +750,19 @@ function t2RenderAccess() {
     if (!principals.has(a.principalKey)) principals.set(a.principalKey, { key: a.principalKey, name: principalName(a), id: a.principalId, type: a.principalType, roles: new Set() });
     principals.get(a.principalKey).roles.add(`${a.role} (${kindLabel(a)})`);
   }
-  const list = [...principals.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const { key, dir } = T2.sort;
+  const sortValue = p => key === 'role' ? [...p.roles].sort().join(', ') : p[key];
+  const list = [...principals.values()].sort((a, b) => dir * String(sortValue(a)).localeCompare(String(sortValue(b))));
   if (!list.length) return placeholder($('#t2-access'), 'No access assignments.');
   show($('#t2-access'), el('table', { class: 'grid' },
-    el('thead', null, el('tr', null, el('th', { text: 'Name' }), el('th', { text: 'Role' }), el('th', { text: 'Object ID' }))),
+    el('thead', null, el('tr', null,
+      [['name', 'Name'], ['role', 'Role'], ['id', 'Object ID']].map(([column, label]) =>
+        el('th', { 'aria-sort': key === column ? (dir === 1 ? 'ascending' : 'descending') : 'none' },
+          el('button', { type: 'button', class: 'small', onclick: () => {
+            T2.sort = { key: column, dir: key === column ? -dir : 1 };
+            t2RenderAccess();
+          } }, label + (key === column ? (dir === 1 ? ' ▲' : ' ▼') : '')))),
+      el('th', { text: 'Granted via' }))),
     el('tbody', null, list.map(p => el('tr', null,
       el('td', null,
         /^user$/i.test(p.type)
@@ -730,7 +770,8 @@ function t2RenderAccess() {
           : p.name,
         el('span', { class: 'badge', text: p.type })),
       el('td', null, [...p.roles].sort().map((r, i) => [i ? el('br') : null, r])),
-      el('td', { class: 'id', text: p.id }))))));
+      el('td', { class: 'id', text: p.id }),
+      el('td', { text: /^(group|foreigngroup)$/i.test(p.type) || M.groups.has(p.key) ? 'Group' : 'Direct' }))))));
 }
 
 function t2SelectNode(n) {
@@ -755,7 +796,8 @@ function t2Highlight() {
     const has = directOnly && n.assignments.some(a => !a.inherited);
     T2.tree.rows.get(n.id).row.classList.toggle('hl', has);
   }
-  T2.tree.refreshHighlights();
+  const searchMatches = resourceSearch(T2.tree, '#t2-search');
+  T2.tree.refreshHighlights(n => searchMatches.has(n.id) || T2.tree.rows.get(n.id).row.classList.contains('hl'));
 }
 
 // ---------- Tab 2: Bicep export of direct role assignments ----------
@@ -929,6 +971,58 @@ function t4Show() {
 }
 
 // ---------- wiring ----------
+function setupSplitDivider(section) {
+  const details = section.querySelector('.details');
+  const divider = el('div', {
+    class: 'split-divider', role: 'separator', tabindex: '0',
+    'aria-orientation': 'vertical', 'aria-label': 'Resize resource browser and information panels',
+    'aria-controls': details.id = `${section.id}-details`,
+    title: 'Drag to resize; use Left/Right arrow keys when focused'
+  });
+  details.before(divider);
+  const resize = width => {
+    const total = section.getBoundingClientRect().width - 8;
+    const max = Math.max(0, Math.min(total - Math.min(240, total * .3), total * .7));
+    const min = Math.min(280, max);
+    const value = Math.round(Math.max(min, Math.min(max, width)));
+    section.style.setProperty('--details-width', `${value}px`);
+    divider.setAttribute('aria-valuemin', String(Math.round(min)));
+    divider.setAttribute('aria-valuemax', String(Math.round(max)));
+    divider.setAttribute('aria-valuenow', String(value));
+    divider.setAttribute('aria-valuetext', `Information panel ${value} pixels wide`);
+  };
+  let drag = null;
+  divider.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    e.preventDefault();
+    divider.focus();
+    drag = { id: e.pointerId, x: e.clientX, width: details.getBoundingClientRect().width };
+    divider.setPointerCapture(e.pointerId);
+    document.body.classList.add('resizing');
+  });
+  divider.addEventListener('pointermove', e => {
+    if (drag && drag.id === e.pointerId) resize(drag.width + drag.x - e.clientX);
+  });
+  const finish = e => {
+    if (!drag || drag.id !== e.pointerId) return;
+    drag = null;
+    document.body.classList.remove('resizing');
+    if (divider.hasPointerCapture(e.pointerId)) divider.releasePointerCapture(e.pointerId);
+  };
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(event => divider.addEventListener(event, finish));
+  divider.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const width = details.getBoundingClientRect().width;
+    resize(e.key === 'Home' ? Infinity : e.key === 'End' ? 0 : width + (e.key === 'ArrowLeft' ? 24 : -24));
+  });
+  const observer = new ResizeObserver(() => {
+    if (section.getBoundingClientRect().width) resize(details.getBoundingClientRect().width);
+  });
+  observer.observe(section);
+}
+document.querySelectorAll('.split').forEach(setupSplitDivider);
+
 function refresh() {
   buildModel();
   renderTab1();
@@ -940,6 +1034,8 @@ function refresh() {
 T1.combo = createCombo($('#t1-combo'), 'Search users with access…', t1SelectUser);
 T3.combo = createCombo($('#t3-combo'), 'Search users…', t3SelectUser);
 ['#t1-inherited', '#t1-group', '#t1-eligible', '#t1-active'].forEach(id => $(id).addEventListener('change', t1Highlight));
+$('#t1-search').addEventListener('input', t1Highlight);
+$('#t2-search').addEventListener('input', t2Highlight);
 $('#t2-inherited').addEventListener('change', () => { t2Highlight(); t2RenderAccess(); });
 $('#t2-bicep').addEventListener('click', t2ExportBicep);
 $('#save-report').addEventListener('click', saveReport);
@@ -978,6 +1074,19 @@ function openRole(name) {
 }
 
 document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+document.addEventListener('keydown', e => {
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.defaultPrevented ||
+      e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing ||
+      document.querySelector('dialog[open]') || document.body.classList.contains('resizing') ||
+      e.target.isContentEditable || e.target.closest('input, textarea, select, [role="separator"]')) return;
+  const tabs = [...document.querySelectorAll('nav.tabs button')];
+  const current = tabs.findIndex(tab => tab.classList.contains('active'));
+  if (current < 0) return;
+  const next = tabs[(current + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+  e.preventDefault();
+  switchTab(next.dataset.tab);
+  next.focus();
+});
 document.querySelectorAll('[data-help]').forEach(b => b.addEventListener('click', () => {
   const tpl = document.getElementById('help-' + b.dataset.help);
   $('#help-title').textContent = tpl.dataset.title;
