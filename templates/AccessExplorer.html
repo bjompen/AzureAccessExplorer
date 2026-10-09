@@ -220,6 +220,7 @@
     <select id="t4-select"></select>
     <hr class="sep">
     <div class="card"><h3>Role</h3><div id="t4-role" class="empty">Select a role.</div></div>
+    <div class="card perm-section"><h3>Direct assignments</h3><div id="t4-assignments" class="empty">Select a role.</div></div>
   </section>
 </main>
 
@@ -298,6 +299,7 @@
   <ul>
     <li>Pick a role in the drop-down. You can also open a role directly by clicking a role name in the Access box on <b>Per user access</b>.</li>
     <li>The role box shows the name, ID, description, whether it is custom, and its assignable scopes.</li>
+    <li><b>Direct assignments</b> lists assignment locations and the users, groups or identities receiving the role. Inherited locations are not listed. Click a location to open it in <b>Per resource access</b>.</li>
     <li><b>Actions</b>: management-plane operations the role allows, for example creating or deleting resources. <b>NotActions</b> are removed from the allowed actions.</li>
     <li><b>DataActions</b>: data-plane operations the role allows, for example reading blobs or secrets. <b>NotDataActions</b> are removed from the allowed data actions.</li>
     <li><code>*</code> is a wildcard, so <code>Microsoft.Storage/*/read</code> allows every read operation in Microsoft.Storage.</li>
@@ -963,11 +965,16 @@ function renderTab4() {
   select.replaceChildren(el('option', { value: '', text: roles.length ? 'Select a role…' : 'No role data in this report' }),
     ...roles.map(r => el('option', { value: r.Id, text: r.Name + (r.IsCustom === true ? ' (custom)' : '') })));
   placeholder($('#t4-role'), 'Select a role.');
+  placeholder($('#t4-assignments'), 'Select a role.');
 }
 
 function t4Show() {
   const role = (raw.roles || []).find(r => r.Id === $('#t4-select').value);
-  if (!role) return placeholder($('#t4-role'), 'Select a role.');
+  if (!role) {
+    placeholder($('#t4-role'), 'Select a role.');
+    placeholder($('#t4-assignments'), 'Select a role.');
+    return;
+  }
   const section = (title, value) => {
     const items = value || [];
     return el('div', { class: 'perm-section' }, el('h4', { text: `${title} (${items.length})` }),
@@ -978,6 +985,33 @@ function t4Show() {
     section('Actions', role.Actions), section('NotActions', role.NotActions),
     section('DataActions', role.DataActions), section('NotDataActions', role.NotDataActions),
     section('Assignable scopes', role.AssignableScopes));
+  const roleId = norm(role.Id).split('/').at(-1);
+  const locations = new Map();
+  for (const a of M.assignments) {
+    const matches = a.roleDefinitionId
+      ? norm(a.roleDefinitionId).split('/').at(-1) === roleId
+      : a.role.toLowerCase() === role.Name.toLowerCase();
+    if (!matches || !M.nodes.has(a.scopeKey)) continue;
+    locations.set(`${a.scopeKey}|${a.principalKey}`, a);
+  }
+  const assignments = [...locations.values()].sort((a, b) =>
+    scopeName(a).localeCompare(scopeName(b)) || principalName(a).localeCompare(principalName(b)));
+  if (!assignments.length) return placeholder($('#t4-assignments'), 'No direct assignments in the resource tree.');
+  show($('#t4-assignments'), el('table', { class: 'grid' },
+    el('thead', null, el('tr', null, el('th', { text: 'Location' }), el('th', { text: 'Granted to' }))),
+    el('tbody', null, assignments.map(a => el('tr', null,
+      el('td', null, el('a', {
+        href: '#', class: 'role-link', title: a.scope,
+        onclick: e => {
+          e.preventDefault();
+          const node = M.nodes.get(a.scopeKey);
+          switchTab('tab2');
+          T2.tree.expandTo(node);
+          t2SelectNode(node);
+          T2.tree.rows.get(node.id).row.scrollIntoView({ block: 'nearest' });
+        }
+      }, scopeName(a))),
+      el('td', { text: principalName(a) }))))));
 }
 
 // ---------- wiring ----------
