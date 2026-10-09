@@ -22,6 +22,8 @@ Tenant Root Group
 
 Corp and Online each have four subscriptions. The demo also contains platform, sandbox and retired subscriptions, four resource groups per subscription, and network, compute, storage, application, database, monitoring and registry resources, including child resources.
 
+Half of the resources, roughly a third of resource groups, two subscriptions and two management groups have no direct assignments. Inherited access remains available wherever parent scopes have assignments. This distribution is reproducible when regenerating the demo.
+
 Users include **Bobson Dugnutt**, with direct Reader and conditional storage access, and **Nisse Tuta**, with reproducible randomly distributed access. Assignments cover management groups, subscriptions, resource groups, resources and child resources. Groups include two levels of nesting; assignment examples include permanent, eligible, active time-bound, unknown-duration and conditional access.
 
 ## Rebuild after every HTML template change

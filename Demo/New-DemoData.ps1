@@ -198,6 +198,34 @@ for ($s = 0; $s -lt $subscriptions.Count; $s++) {
     }
 }
 
+$assignedScopes = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($assignment in $assignments) { $null = $assignedScopes.Add($assignment.Scope) }
+$unassignedScopes = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($category in @(
+        @{ Types = @('ManagementGroup'); Count = 2 },
+        @{ Types = @('Subscription'); Count = 2 },
+        @{ Types = @('ResourceGroup'); Fraction = 1 / 3 },
+        @{ Types = @(); Fraction = 1 / 2 }
+    )) {
+    $candidates = @($resources | Where-Object {
+            if ($category.Types.Count) { $_.Type -in $category.Types }
+            else { $_.Type -notin 'ManagementGroup', 'Subscription', 'ResourceGroup' }
+        })
+    $target = if ($category.ContainsKey('Count')) { $category.Count } else { [int][math]::Floor($candidates.Count * $category.Fraction) }
+    $alreadyEmpty = @($candidates | Where-Object { -not $assignedScopes.Contains($_.Id) }).Count
+    $ranked = @(
+        foreach ($resource in $candidates) {
+            if ($assignedScopes.Contains($resource.Id)) {
+                [pscustomobject]@{ Resource = $resource; Rank = $random.Next() }
+            }
+        }
+    )
+    foreach ($entry in $ranked | Sort-Object Rank | Select-Object -First ([math]::Max(0, $target - $alreadyEmpty))) {
+        $null = $unassignedScopes.Add($entry.Resource.Id)
+    }
+}
+$assignments = [System.Collections.Generic.List[object]]@($assignments | Where-Object { -not $unassignedScopes.Contains($_.Scope) })
+
 ExportCompressedJson -Path (Join-Path $PSScriptRoot 'EntraUsers.json.gz') -Data ([ordered]@{ Kind = 'users'; ExportedAt = $exportedAt; Items = $users })
 ExportCompressedJson -Path (Join-Path $PSScriptRoot 'EntraGroups.json.gz') -Data ([ordered]@{ Kind = 'groups'; ExportedAt = $exportedAt; Items = $groups })
 ExportCompressedJson -Path (Join-Path $PSScriptRoot 'AzureEstate.json.gz') -Data ([ordered]@{ Kind = 'estate'; ExportedAt = $exportedAt; Resources = @($resources.ToArray()); Assignments = @($assignments.ToArray()) })

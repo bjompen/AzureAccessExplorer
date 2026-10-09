@@ -24,6 +24,7 @@
     --shadow: rgba(0,0,0,.5);
   }
   :root[data-palette="bright"] { color-scheme: light; }
+  :root[data-palette="bright"] body { transform: scaleX(-1); }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body { font: 14px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); display: flex; flex-direction: column; }
@@ -152,7 +153,7 @@
   <div class="file-status" id="tenant-status"></div>
   <div class="report-created" id="report-created" hidden></div>
   <button type="button" class="small" id="save-report">💾 Save report as…</button>
-  <label class="theme-switch" title="Toggle light mode"><input type="checkbox" id="theme-toggle"><span class="track"></span>☀️ Light mode</label>
+  <label class="theme-switch" title="Toggle colour mode"><input type="checkbox" id="theme-toggle"><span class="track"></span><span id="theme-label">🌙 dark mode</span></label>
 </header>
 <nav class="tabs">
   <button data-tab="tab1" class="active">Per user access</button>
@@ -1040,12 +1041,15 @@ function setupSplitDivider(section) {
     if (e.button !== 0 || !e.isPrimary) return;
     e.preventDefault();
     divider.focus();
-    drag = { id: e.pointerId, x: e.clientX, width: details.getBoundingClientRect().width };
+    drag = {
+      id: e.pointerId, x: e.clientX, width: details.getBoundingClientRect().width,
+      direction: document.documentElement.dataset.palette === 'bright' ? -1 : 1
+    };
     divider.setPointerCapture(e.pointerId);
     document.body.classList.add('resizing');
   });
   divider.addEventListener('pointermove', e => {
-    if (drag && drag.id === e.pointerId) resize(drag.width + drag.x - e.clientX);
+    if (drag && drag.id === e.pointerId) resize(drag.width + drag.direction * (drag.x - e.clientX));
   });
   const finish = e => {
     if (!drag || drag.id !== e.pointerId) return;
@@ -1058,7 +1062,8 @@ function setupSplitDivider(section) {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
     const width = details.getBoundingClientRect().width;
-    resize(e.key === 'Home' ? Infinity : e.key === 'End' ? 0 : width + (e.key === 'ArrowLeft' ? 24 : -24));
+    const direction = document.documentElement.dataset.palette === 'bright' ? -1 : 1;
+    resize(e.key === 'Home' ? Infinity : e.key === 'End' ? 0 : width + direction * (e.key === 'ArrowLeft' ? 24 : -24));
   });
   const observer = new ResizeObserver(() => {
     if (section.getBoundingClientRect().width) resize(details.getBoundingClientRect().width);
@@ -1112,6 +1117,7 @@ function setTheme(light) {
     for (const property of randomThemeProperties) document.documentElement.style.removeProperty(property);
   }
   $('#theme-toggle').checked = light;
+  $('#theme-label').textContent = randomThemeActive ? '🤪 SURPRISE MODE!' : light ? '☀️ light mode' : '🌙 dark mode';
   try { localStorage.setItem('aae-theme', light ? 'light' : 'dark'); } catch { /* storage unavailable */ }
 }
 $('#theme-toggle').addEventListener('change', e => {
