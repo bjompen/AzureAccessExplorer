@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Azure Access Explorer</title>
+<style>
+  :root {
+    color-scheme: light;
+    --accent: #0f6cbd; --accent-bg: #e6f0fb; --border: #d6d9de; --muted: #616b78;
+    --bg: #f5f6f8; --hl: #fff4ce; --hl-border: #e8b400;
+    --text: #1f2328; --surface: #fff; --surface-2: #f7f8fa; --hover: #f0f2f5; --line: #eceef1;
+    --about: #8aa3bb; --about-border: #b8c4d0; --notice: #7c3aed;
+    --ok-bg: #dff6dd; --ok: #107c10; --eligible-bg: #ede3fb; --eligible: #6b2fbf; --active-bg: #fde7d9; --active: #b6480f;
+    --shadow: rgba(0,0,0,.12);
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --accent: #4ea3f0; --accent-bg: #1d3550; --border: #3a4049; --muted: #9aa4b1;
+    --bg: #16191d; --hl: #4a3d0f; --hl-border: #d4a300;
+    --text: #e3e6ea; --surface: #1f2328; --surface-2: #252a31; --hover: #2c323a; --line: #2f353d;
+    --about: #7d8fa3; --about-border: #56616e; --notice: #a26bff;
+    --ok-bg: #1d3b1f; --ok: #7fd47f; --eligible-bg: #33264d; --eligible: #c4a3ff; --active-bg: #47291a; --active: #f5a26e;
+    --shadow: rgba(0,0,0,.5);
+  }
+  :root[data-palette="bright"] { color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  .about-btn { width: 16px; height: 16px; margin-left: -10px; border: 1px solid var(--about-border); border-radius: 50%; background: none; color: var(--about); font: 600 10px/14px "Segoe UI", sans-serif; cursor: pointer; padding: 0; opacity: .6; align-self: center; }
+  .about-btn:hover { opacity: 1; color: var(--accent); border-color: var(--accent); }
+  .file-status { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--line); color: var(--muted); }
+  .chip.ok { background: var(--ok-bg); color: var(--ok); }
+  .report-created { margin-left: auto; font-size: 12px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); background: var(--surface-2); white-space: nowrap; }
+  .report-created[hidden] { display: none; }
+  .hint { color: var(--muted); font-size: 12px; }
+  input, select, button, dialog { color: var(--text); }
+  input, select, dialog { background: var(--surface); }
+  .theme-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap; }
+  .theme-switch input { position: absolute; opacity: 0; pointer-events: none; }
+  .theme-switch .track { position: relative; width: 32px; height: 18px; border-radius: 9px; background: var(--border); transition: background .15s; }
+  .theme-switch .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .15s; }
+  .theme-switch input:checked + .track { background: var(--accent); }
+  .theme-switch input:checked + .track::after { transform: translateX(14px); }
+  .theme-switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
+  nav.tabs { display: flex; gap: 2px; padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  nav.tabs button { border: 0; background: none; padding: 10px 16px; cursor: pointer; font: inherit; border-bottom: 3px solid transparent; color: var(--muted); }
+  nav.tabs button.active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+  main { flex: 1; min-height: 0; }
+  .tab { display: none; height: 100%; }
+  .tab.active { display: flex; }
+  .split.active { display: grid; grid-template-columns: minmax(0, 1fr) 8px minmax(0, min(var(--details-width, 440px), 70%)); grid-template-rows: auto minmax(0, 1fr); }
+  .split .help-bar { grid-column: 1 / -1; }
+  .help-bar { display: flex; padding: 6px 16px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .single .help-bar { margin: -12px -16px 12px; }
+  .help-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 4px; cursor: pointer; font: inherit; color: var(--accent); }
+  .help-btn:hover { text-decoration: underline; }
+  .help-btn .q { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
+  dialog.help { width: min(720px, 92vw); max-height: 85vh; border: 1px solid var(--border); border-radius: 8px; padding: 0; box-shadow: 0 8px 32px rgba(0,0,0,.25); }
+  dialog.help::backdrop { background: rgba(0,0,0,.35); }
+  dialog.help .help-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); }
+  dialog.help .help-head h2 { margin: 0; font-size: 17px; }
+  dialog.help .help-head button { border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); }
+  dialog.help .help-body { padding: 4px 16px 16px; }
+  dialog.help h3 { font-size: 14px; margin: 14px 0 4px; }
+  dialog.help p, dialog.help ul { margin: 4px 0; }
+  dialog.help ul { padding-left: 20px; }
+  .legend-hl { display: inline-block; padding: 0 6px; background: var(--hl); border: 1px solid var(--hl-border); border-radius: 4px; font-weight: 600; }
+  .legend-dim { opacity: .35; }
+  .legend-notice { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--notice); color: #fff; font-size: 13px; font-weight: 700; vertical-align: middle; }
+  .split .left { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 12px 16px; }
+  .split .details { min-width: 0; padding: 12px 16px; overflow: auto; background: var(--surface-2); display: flex; flex-direction: column; gap: 12px; }
+  .split-divider { cursor: col-resize; touch-action: none; background: var(--border); }
+  .split-divider:hover, .split-divider:focus-visible { background: var(--accent); outline: none; }
+  body.resizing { cursor: col-resize; user-select: none; }
+  .single { flex-direction: column; padding: 12px 16px; overflow: auto; }
+  .controls { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .controls label { display: flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
+  button.small { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--border); background: var(--surface); border-radius: 4px; cursor: pointer; }
+  hr.sep { border: 0; border-top: 1px solid var(--border); margin: 12px 0; width: 100%; }
+
+  .tree { flex: 1; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 6px 0; }
+  .tree ul { list-style: none; margin: 0; padding-left: 18px; }
+  .tree > ul { padding-left: 6px; }
+  .tree li.collapsed > ul { display: none; }
+  .tree li.collapsed > .node .caret { transform: rotate(-90deg); }
+  .node { display: flex; align-items: center; gap: 6px; padding: 2px 6px; margin: 1px 4px 1px 0; border-radius: 4px; cursor: pointer; white-space: nowrap; border: 1px solid transparent; }
+  .node:hover { background: var(--hover); }
+  .node.selected { border-color: var(--accent); }
+  .caret { width: 14px; text-align: center; color: var(--muted); flex-shrink: 0; transition: transform .1s; }
+  .caret.leaf { visibility: hidden; }
+  .node .type { font-size: 11px; color: var(--muted); }
+  .tree.filtering .node.dim { opacity: .35; }
+  .tree.filtering .node.dim:hover { background: none; cursor: default; }
+  .node.hl { background: var(--hl); border-color: var(--hl-border); font-weight: 600; }
+  .node.search-match { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .tree.filtering .node.dim.search-match { opacity: 1; cursor: pointer; }
+  .resource-search { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; width: 280px; max-width: 100%; }
+  .node .highlight-notice { display: none; background: var(--notice); color: #fff; border-radius: 50%; width: 18px; height: 18px; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex-shrink: 0; }
+  .tree li.collapsed > .node.has-highlight-descendant .highlight-notice { display: inline-flex; }
+  .tree.filtering li.collapsed > .node.has-highlight-descendant { opacity: 1; }
+  .empty { color: var(--muted); padding: 12px; font-style: italic; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .card.user-card { font-size: 13px; }
+  dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 0; }
+  dl.kv dt { color: var(--muted); }
+  dl.kv dd { margin: 0; word-break: break-all; }
+  .assignment { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+  .assignment:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+  .assignment .role { font-weight: 600; margin-bottom: 4px; }
+  code, .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; }
+  .badge { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--line); color: var(--muted); margin-left: 4px; }
+  .badge.Eligible { background: var(--eligible-bg); color: var(--eligible); }
+  .badge.Active { background: var(--active-bg); color: var(--active); }
+  .badge.Permanent { background: var(--ok-bg); color: var(--ok); }
+
+  .combo { position: relative; width: 460px; max-width: 100%; }
+  .combo input { width: 100%; padding: 6px 28px 6px 8px; border: 1px solid var(--border); border-radius: 4px; font: inherit; }
+  .combo .clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 16px; }
+  .combo .list { position: absolute; z-index: 10; left: 0; right: 0; top: 100%; max-height: 340px; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 4px 12px var(--shadow); display: none; }
+  .combo.open .list { display: block; }
+  .combo .opt { padding: 5px 8px; cursor: pointer; }
+  .combo .opt small { display: block; color: var(--muted); }
+  .combo .opt.active, .combo .opt:hover { background: var(--accent-bg); }
+  a.user-link, a.role-link { color: var(--accent); text-decoration: none; }
+  a.user-link:hover, a.role-link:hover { text-decoration: underline; }
+  .combo .more { padding: 5px 8px; color: var(--muted); font-style: italic; }
+  select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; width: 460px; max-width: 100%; }
+
+  table.grid { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.grid th, table.grid td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.grid th { background: var(--surface-2); position: sticky; top: 0; white-space: nowrap; }
+  table.grid th.sortable { cursor: pointer; user-select: none; }
+  table.grid th.sortable:hover { background: var(--line); }
+  table.grid td.id { font-family: Consolas, monospace; font-size: 12px; word-break: break-all; }
+  .table-tools { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+  .table-tools input { padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; font: inherit; width: 240px; }
+  ul.perm { margin: 0; padding-left: 18px; font-family: Consolas, monospace; font-size: 12px; }
+  .perm-section { margin-top: 10px; }
+  .perm-section h4 { margin: 0 0 4px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Azure Access Explorer</h1>
+  <button type="button" class="about-btn" id="about-btn" title="About" aria-label="About">!</button>
+  <div class="file-status" id="tenant-status"></div>
+  <div class="report-created" id="report-created" hidden></div>
+  <button type="button" class="small" id="save-report">💾 Save report as…</button>
+  <label class="theme-switch" title="Toggle light mode"><input type="checkbox" id="theme-toggle"><span class="track"></span>☀️ Light mode</label>
+</header>
+<nav class="tabs">
+  <button data-tab="tab1" class="active">Per user access</button>
+  <button data-tab="tab2">Per resource access</button>
+  <button data-tab="tab3">Per user details</button>
+  <button data-tab="tab4">Roles</button>
+</nav>
+<main>
+  <section id="tab1" class="tab split active">
+    <div class="help-bar"><button class="help-btn" type="button" data-help="tab1"><span class="q">?</span>Help</button></div>
+    <div class="left">
+      <div class="controls"><div id="t1-combo"></div><label>Find resource <input class="resource-search" id="t1-search" type="search" placeholder="Type at least 4 characters" autocomplete="off"></label></div>
+      <div class="controls">
+        <label><input type="checkbox" id="t1-inherited" checked> Include inherited</label>
+        <label><input type="checkbox" id="t1-group" checked> Include group access</label>
+        <label title="Assignments that must be activated through PIM"><input type="checkbox" id="t1-eligible" checked> Include eligible</label>
+        <label title="Time-bound active assignments, such as an activated eligible role"><input type="checkbox" id="t1-active" checked> Include current active</label>
+        <button class="small" data-expand="t1">Expand all</button>
+        <button class="small" data-collapse="t1">Collapse all</button>
+      </div>
+      <div class="tree" id="t1-tree"></div>
+    </div>
+    <aside class="details">
+      <div class="card user-card"><h3>User</h3><div id="t1-user" class="empty">No user selected.</div></div>
+      <div class="card"><h3>Resource</h3><div id="t1-resource" class="empty">Select a resource.</div></div>
+      <div class="card"><h3>Access</h3><div id="t1-access" class="empty">Select a highlighted resource.</div></div>
+    </aside>
+  </section>
+
+  <section id="tab2" class="tab split">
+    <div class="help-bar"><button class="help-btn" type="button" data-help="tab2"><span class="q">?</span>Help</button></div>
+    <div class="left">
+      <div class="controls"><label>Find resource <input class="resource-search" id="t2-search" type="search" placeholder="Type at least 4 characters" autocomplete="off"></label></div>
+      <div class="controls">
+        <label><input type="checkbox" id="t2-inherited"> Include inherited</label>
+        <label><input type="checkbox" id="t2-unknown"> Show only unknown</label>
+        <button class="small" data-expand="t2">Expand all</button>
+        <button class="small" data-collapse="t2">Collapse all</button>
+      </div>
+      <div class="tree" id="t2-tree"></div>
+    </div>
+    <aside class="details">
+      <div class="card"><h3>Resource</h3><div id="t2-resource" class="empty">Select a resource.</div></div>
+      <div class="card"><h3>Access</h3><div id="t2-access" class="empty">Select a resource.</div></div>
+      <div><button class="small" id="t2-bicep" type="button" hidden>Export access as Bicep</button></div>
+    </aside>
+  </section>
+
+  <section id="tab3" class="tab single">
+    <div class="help-bar"><button class="help-btn" type="button" data-help="tab3"><span class="q">?</span>Help</button></div>
+    <div id="t3-combo"></div>
+    <hr class="sep">
+    <div class="card">
+      <h3>Access granted</h3>
+      <div class="table-tools">
+        <input type="search" id="t3-search" placeholder="Filter…">
+        <span class="hint" id="t3-count"></span>
+      </div>
+      <div id="t3-table" class="empty">Select a user.</div>
+    </div>
+  </section>
+
+  <section id="tab4" class="tab single">
+    <div class="help-bar"><button class="help-btn" type="button" data-help="tab4"><span class="q">?</span>Help</button></div>
+    <select id="t4-select"></select>
+    <hr class="sep">
+    <div class="card"><h3>Role</h3><div id="t4-role" class="empty">Select a role.</div></div>
+  </section>
+</main>
+
+<dialog class="help" id="help-dialog" aria-labelledby="help-title">
+  <div class="help-head"><h2 id="help-title">Help</h2><button type="button" id="help-close" aria-label="Close help">×</button></div>
+  <div class="help-body" id="help-body"></div>
+</dialog>
+
+<template id="help-tab1" data-title="Help: Per user access">
+  <p>Shows every Azure resource a selected user can access, and how that access is granted.</p>
+  <h3>How to use</h3>
+  <ul>
+    <li>Type in the search box to find a user and select them. Only users with direct or group-based access to at least one resource are listed.</li>
+    <li>The <b>User</b> box on the right shows the selected user's details and direct group memberships.</li>
+    <li><b>Find resource</b> outlines resources whose names contain the search text after at least four characters. Matching branches open automatically. Search does not change access filters or grant access to matching resources.</li>
+    <li>Click a highlighted resource to show its details in <b>Resource</b> and how the user gets access in <b>Access</b>. This information stays until you select another resource.</li>
+    <li>In <b>Access</b>, each entry shows the role, whether it is direct or inherited from a higher scope, whether it is granted to the user directly or through a group, whether it is permanent, eligible or active with an end time, and any conditions. Click a role name to open it on the <b>Roles</b> tab.</li>
+    <li>Use <b>Expand all</b> / <b>Collapse all</b> to open or close the whole tree. Click the arrow or double-click a row to expand or collapse one level.</li>
+  </ul>
+  <h3>Filters</h3>
+  <ul>
+    <li><b>Include inherited</b>: include access inherited from a parent scope (management group, subscription or resource group). When unchecked, only assignments made directly on the resource count.</li>
+    <li><b>Include group access</b>: include access granted through group membership, including nested groups. When unchecked, only assignments made to the user count.</li>
+    <li><b>Include eligible</b>: include PIM eligible assignments that must be activated before use.</li>
+    <li><b>Include current active</b>: include active time-bound assignments, including activated PIM roles. Active permanent assignments remain visible. Unknown assignments remain visible because their duration could not be determined.</li>
+  </ul>
+  <h3>Resource tree legend</h3>
+  <ul>
+    <li><span class="legend-hl">Highlighted</span> resources are those where the selected user has access matching the current filters.</li>
+    <li><span class="legend-dim">Dimmed</span> resources are those where the user has no matching access.</li>
+    <li><span class="legend-notice">!</span> on a collapsed item means there is a resource further down that branch where the user has <b>direct</b> (non-inherited) access. Expand the item to find it. Inherited access does not show this marker, because it would otherwise appear on almost every branch below an assignment.</li>
+    <li>The tree opens automatically down to the highest highlighted resources, but deeper levels stay collapsed.</li>
+  </ul>
+</template>
+
+<template id="help-tab2" data-title="Help: Per resource access">
+  <p>Shows who has access to a selected resource, management group, subscription or resource group.</p>
+  <h3>How to use</h3>
+  <ul>
+    <li>Click any item in the resource tree. <b>Resource</b> shows its name, ID and type, and <b>Access</b> lists every user, group or service principal with access, their roles and their object ID.</li>
+    <li>Eligible PIM roles are marked <i>(eligible)</i> in the Role column.</li>
+    <li>Click a user name to open it on the <b>Per user access</b> tab with that user selected.</li>
+    <li><b>Find resource</b> outlines matching resource names after at least four characters and opens their parent branches, without changing assignment highlights.</li>
+    <li>Click <b>Name</b>, <b>Role</b>, or <b>Object ID</b> to sort the Access list; click again to reverse the order. <b>Granted via</b> identifies assignments to a group as <b>Group</b> and assignments to other principals as <b>Direct</b>. It is separate from scope inheritance.</li>
+    <li>Use <b>Expand all</b> / <b>Collapse all</b> to open or close the whole tree. Click the arrow or double-click a row to expand or collapse one level.</li>
+  </ul>
+  <h3>Include inherited</h3>
+  <ul>
+    <li><b>Unchecked</b> (default): the Access list only shows assignments made directly on the selected item, and every item with at least one direct assignment is highlighted.</li>
+    <li><b>Checked</b>: the Access list also includes assignments inherited from parent scopes. Assignment highlights are off unless <b>Show only unknown</b> is checked.</li>
+  </ul>
+  <p><b>Show only unknown</b> highlights only locations with assignments to entities that cannot be resolved in the report's user or group inventory. With <b>Include inherited</b> checked, inherited assignments also count. This does not refer to unknown PIM duration, and does not hide other assignments in the Access list. Resource search outlines remain independent.</p>
+  <h3>Export as Bicep</h3>
+  <p>When <b>Include inherited</b> is unchecked and an item is selected, <b>Export access as Bicep</b> saves the direct role assignments as <code>&lt;resourceName&gt;-access.bicep</code>. The file header shows the deployment command to use. For individual resources, replace the <code>API-VERSION</code> placeholder with a valid API version before deploying. Eligible assignments, assignments with unknown duration and roles not found in the role export are listed as skipped comments. Active time-bound assignments are exported as permanent.</p>
+  <h3>Resource tree legend</h3>
+  <ul>
+    <li><span class="legend-hl">Highlighted</span> items have direct role assignments, or matching unknown-entity assignments when <b>Show only unknown</b> is checked.</li>
+    <li><span class="legend-notice">!</span> on a collapsed item means there is at least one highlighted item further down that branch. Expand the item to find it.</li>
+  </ul>
+</template>
+
+<template id="help-tab3" data-title="Help: Per user details">
+  <p>Lists every access granted to a single user across the whole Azure estate as a table.</p>
+  <h3>How to use</h3>
+  <ul>
+    <li>Type in the search box to find and select any user in the inventory.</li>
+    <li>The table shows resource name, type, ID, the role granted, whether the assignment is permanent, eligible or active, and whether it was granted directly to the user or through a group (Granted via).</li>
+    <li>Use the <b>Filter</b> box to show only rows containing the text you type, in any column.</li>
+    <li>Click a column header to sort by that column. Click it again to reverse the sort order.</li>
+  </ul>
+</template>
+
+<template id="help-tab4" data-title="Help: Roles">
+  <p>Shows what each Azure RBAC role definition allows, based on the role definition export.</p>
+  <h3>How to use</h3>
+  <ul>
+    <li>Pick a role in the drop-down. You can also open a role directly by clicking a role name in the Access box on <b>Per user access</b>.</li>
+    <li>The role box shows the name, ID, description, whether it is custom, and its assignable scopes.</li>
+    <li><b>Actions</b>: management-plane operations the role allows, for example creating or deleting resources. <b>NotActions</b> are removed from the allowed actions.</li>
+    <li><b>DataActions</b>: data-plane operations the role allows, for example reading blobs or secrets. <b>NotDataActions</b> are removed from the allowed data actions.</li>
+    <li><code>*</code> is a wildcard, so <code>Microsoft.Storage/*/read</code> allows every read operation in Microsoft.Storage.</li>
+  </ul>
+</template>
+
+<script id="embedded-data" type="application/json" data-created="2026-10-09T08:35:52.2888902Z" data-tenant-name="Synthetic Landing Zone Demo" data-tenant-id="00000000-0000-4000-8000-000000000001">{"EntraUsers.json.gz":"H4sIAAAAAAAACsyXXW/aMBSG/4rla2oltKWMq1Ho+t11wDRpVS8O5DS4OHZmJ0BW9b9PdumVa5VUCisXEShPovMk9nsOT/SSy4T2aGlQG9qiJ+tc6QKTfkF7tB21O3txtBd9mUTdXhT1oug3bdHzAjNDe3dP9NxeGm0+e+5wYA/d15/uE0cRbdEhN7mA6gYypD16rKZGSTIsU1kWBW3Rnwb1reZyxnMQG2jqIJa8QF8FyITL9K+SyHANWS5wc+Gkyi1/jdkUNW1tvnx/oL2798trRxG9f25tbxN7NjfcGCSTsoCAibQAK8oCmrOwZW2BdevJtj3ZvsA1GfEl6pAtCFwz7YjmdNv1PPY9j2ulU5BkMEcZ8MgcwWZzlM157NfzOPA8xpCRWyhQBCwMZCy355tzOKjncOg5XEDGkfRlgtoYFXofj5Zi8Eo153NYz6fj+UygEkqTY63UwgRsCsewqWOaDLetYqFTT/nIUx6AwYrcpGUV3E8zizDpkP+eg0f1hLv+mlU6AUnGGS/moQXrEGYs8mmS8ItnMlJTLskp6BkPRbq2CEsd8lmyMPbHiqHGFfnFRThDEo0rtnJEk3m4zRKM680dsT939JeoK3LJs1AjtufZgmdNRuVWqnE9VX/qGHGBFRlzmYY2m7YEM5ZoTrdTz8OfOn6UXEpyDbrgoSX6xyIsc0hzJvXyL35j7lhUAjW5UBJDLc44hD1a5GMmtWr054oz0DlqcoUYqHDuACYQd1CfPyecZHYDD2HJQ48QLcESSzS2FuoGkd/8v3Fpt+e1Ujr0pB8cwjKLNGdSM2e6nskt6AVqcrIEGXoluUMYWmQHq8bv12NIkVzhKrhoDKTIhAWar6/td+EBZKiVJGcgQn9KZi8Im4MQO6jRb50jRINkIEAvQv3EEmxmiR1U6He8IS6VJJdcpqFRxgJswWW6g/r8TnZaoilIv0x4oeyd3yoxtQyDF+b9Kt0tPxZf98//AAAA//8DAOUVAZzMEgAA","EntraGroups.json.gz":"H4sIAAAAAAAACsyWUWvCMBSF/0q4zxXSqrX2rUwHsk3H5l4cPsT2TgJtUtLoFPG/j3Qbe6kz1g2Sh0Dh9LR8zbk9B7jjIoMY1kpuygo8GO9KqTRmiYYYAhqEHZ926HBOo5jSmNIFeDDRWFQQvx5gYu6lX6tTbz2zRd+X9QooBQ9GvCpztp+yAiGG5H5BHnOm36QqSJIVXPBKK6alMm/xgMUKlXnGeXe/dreQhbD0YPYu/ty4C8ujZw/D/x3GE7IMW1AwthaygSMUgkYKN1IITDXfcr0nsxJbnghjbiGLHGHRbWTxjOlG/XDgUlwOwjhbyIaOgOidOBSqJCPcYi7LNskwrudlPnUEQr8RwkzkXOA1GPp2GHxHMISNGG65YCJFkpRlztM6FWSOrLiYRmhHI3CExuBEMooC1V/gGNjhsJonfepKlKJGalOsNGZkLNZcICou1hfi+hxUFjK7yFFXIjdsxHUNJ/MBLGSOVDO/uacmm4y3qSG1nYXMbhQFXUcg+c1thYlsJXfkpWrxb6o9LWT/Wl6Xxw8AAAD//wMAFPlZuA8NAAA=","AzureEstate.json.gz":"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","AzureRoleDefinitions.json.gz":"H4sIAAAAAAAACrRW32/bIBD+VyweK1MTm9g4e8raaaqqdtKyH9KmPBxwTtEciACna6v+75OTtEm3rtqWjAeMD/gOf9/d4TtybqwmI+Jdi4Gk5M33hfMR9TiSEclZXtIBo6z+wMSIsRFjX0hKziLOAxl9vSNn/VZQWlc5VLQoxJBygQ2Vmue0KVnZSBADwIqk5BLmSEbkPYJG36OEky5ENyejBtqAKTnFoLxZROMsGZHJjY1XGI1KNM5dorEx1vRzSeN8skZ5lVgXE7AJdPHKeRMhmiUm49vOY9J/0c62Y5KSsepH/dHJUeYRNJmm5NLFrX2aklOI8MRw6eIvtnEIZmZBtjhRboEryIxM79MNJzLntRCgaDkQjPIcGAUpBM1ZUxUi1zrnasvJibPRG9lFtzcxO1D7sPMLMeTCKO+Ca+LxeA13C/1cdpRdexORpC+s0Njii0uwxSVEHCuFIWSw8koOpYXAAppyWFEQTUM5LxSFaqho3qBQXCpZFsOtFu+u7f7huQI5KP+HIoPrupK1kHSgeUN5JSoKeT2gqqxEwXU+yHeT9RLjtfPfdqNqX2qegdyDqG1AbXCzoydh9h6D67zCkIVOPh4yZH5jf+tdtwj/uRZAnTdDyWmuBwPKh4WmwFlBsS4lY3mt6ga3lE+i8zDD5HXrZNL7OiT5L4IfRIaNhyysn2OlXGdjyGTr5AT90vRaKGcjGIv+T5nfw0FvD9lDQv19vpRFwYd9vlQaKWcCqBQVp4zzoRKlLGsst+Kd403yCbo2JhNUHmNIPob9q8nzqAeR6xxvVsjZsu//QY6fAcL6hNkM4/qwD9U8/YNNvfcLjKAhws4t8C+6sU2jq473nXh4XbWKsa1upz3r48WiNWp1ISXvFujh54SLvvtL5X6LexDxPqPMgom4kW2X4d2pEME/K8OZDWZ2FUP2P36GFt4tje4zcOvwAizMcI42ZvPH4aYEQ3tLW7Da2NmtsxjI9H56/wMAAP//AwDc6a7pnwoAAA=="}</script>
+<script>
+'use strict';
+
+// Captured before any rendering so "Save report as" writes the report exactly as it was opened.
+const REPORT_SOURCE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+
+const FILES = {
+  users:  { name: 'EntraUsers.json.gz' },
+  groups: { name: 'EntraGroups.json.gz' },
+  estate: { name: 'AzureEstate.json.gz' },
+  roles:  { name: 'AzureRoleDefinitions.json.gz' }
+};
+const raw = { users: null, groups: null, estate: null, roles: null };
+let M = null;
+
+// ---------- helpers ----------
+const $ = sel => document.querySelector(sel);
+const norm = id => (id || '').trim().replace(/\/+$/, '').toLowerCase();
+
+function el(tag, props, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c == null || c === false) continue;
+    e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return e;
+}
+
+function kv(pairs) {
+  return el('dl', { class: 'kv' }, pairs.filter(Boolean).map(([k, v]) => [el('dt', { text: k }), el('dd', null, v ?? '')]));
+}
+
+function show(container, ...content) {
+  container.classList.remove('empty');
+  container.replaceChildren(...content.flat());
+}
+
+function placeholder(container, text) {
+  container.classList.add('empty');
+  container.textContent = text;
+}
+
+function fmtDate(value) {
+  const d = new Date(value);
+  return isNaN(d) ? String(value) : d.toLocaleString();
+}
+
+// ---------- data ----------
+// Data is embedded by Update-AzureAccessExplorerReport as base64-encoded gzip JSON.
+async function gunzipJson(b64) {
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  return JSON.parse(text);
+}
+
+async function loadEmbeddedData() {
+  const embedded = document.getElementById('embedded-data');
+  if (embedded) {
+    $('#tenant-status').replaceChildren(
+      el('span', { class: 'chip ok', text: `Tenant: ${embedded.dataset.tenantName || 'Not provided'}` }),
+      el('span', { class: 'chip ok', text: `Tenant ID: ${embedded.dataset.tenantId || 'Not provided'}` }));
+    if (embedded.dataset.created) {
+      const created = $('#report-created');
+      created.textContent = `Report created: ${fmtDate(embedded.dataset.created)}`;
+      created.hidden = false;
+    }
+    for (const b64 of Object.values(JSON.parse(embedded.textContent))) {
+      const data = await gunzipJson(b64);
+      const kind = String(data?.Kind || '').toLowerCase();
+      if (kind in FILES) raw[kind] = kind === 'estate' ? data : (data.Items || []);
+    }
+  }
+  refresh();
+}
+
+// ---------- model ----------
+const TYPE_RANK = { ManagementGroup: 0, Subscription: 1, ResourceGroup: 2 };
+const typeRank = t => TYPE_RANK[t] ?? 3;
+const typeLabel = t => ({ ManagementGroup: 'Management group', ResourceGroup: 'Resource group' })[t] || t || 'Unknown';
+const typeIcon = t => ({ ManagementGroup: '🏢', Subscription: '🔑', ResourceGroup: '📁' })[t] || '📄';
+
+function buildModel() {
+  const users = new Map(), groups = new Map(), memberOf = new Map(), nodes = new Map(), roots = [], unique = new Map(), byScope = new Map();
+  const addMember = (memberKey, groupKey) => {
+    if (!memberOf.has(memberKey)) memberOf.set(memberKey, new Set());
+    memberOf.get(memberKey).add(groupKey);
+  };
+
+  for (const u of raw.users || []) {
+    const key = norm(u.Id);
+    users.set(key, { key, id: u.Id, name: u.DisplayName || u.UserPrincipalName || u.Id, upn: u.UserPrincipalName, type: u.UserType });
+    for (const g of u.MemberOf || []) addMember(key, norm(g));
+  }
+  for (const g of raw.groups || []) {
+    const key = norm(g.Id);
+    groups.set(key, { id: g.Id, name: g.DisplayName || g.Id, members: g.Members || [], owners: g.Owners || [] });
+    for (const m of g.Members || []) addMember(norm(m), key);
+  }
+
+  for (const a of raw.estate?.Assignments || []) {
+    const item = {
+      principalKey: norm(a.ObjectId), principalId: a.ObjectId, principalType: a.ObjectType || '',
+      role: a.Role || '', scope: a.Scope || '', scopeKey: norm(a.Scope),
+      state: a.State || 'Active', startTime: a.StartTime || null, endTime: a.EndTime || null, condition: a.Condition || null,
+      assignmentId: a.AssignmentId || '', roleDefinitionId: a.RoleDefinitionId || '', assignmentType: a.AssignmentType || ''
+    };
+    item.kind = ({ Eligible: 'Eligible', ActiveTimeBound: 'Active', ActivePermanent: 'Permanent', Unknown: 'Unknown' })[a.Classification]
+      || (item.state === 'Eligible' ? 'Eligible' : (item.endTime ? 'Active' : 'Unknown'));
+    const key = [norm(item.assignmentId), item.principalKey, norm(item.roleDefinitionId) || item.role, item.scopeKey, item.kind, item.startTime, item.endTime, item.condition].join('|');
+    if (unique.has(key)) continue;
+    unique.set(key, item);
+    if (!byScope.has(item.scopeKey)) byScope.set(item.scopeKey, []);
+    byScope.get(item.scopeKey).push(item);
+  }
+
+  for (const r of raw.estate?.Resources || []) {
+    const id = norm(r.Id);
+    if (!id || nodes.has(id)) continue;
+    const node = { id, rawId: r.Id, name: r.Name || r.Id, type: r.Type, parentKey: norm(r.ParentId), children: [] };
+    Object.defineProperty(node, 'assignments', { get: () => node._assignments ??= assignmentsFor(node, byScope) });
+    nodes.set(id, node);
+  }
+  for (const n of nodes.values()) {
+    const parent = n.parentKey && n.parentKey !== n.id ? nodes.get(n.parentKey) : null;
+    if (parent) { n.parent = parent; parent.children.push(n); } else roots.push(n);
+  }
+  const byTypeAndName = (a, b) => typeRank(a.type) - typeRank(b.type) || a.name.localeCompare(b.name);
+  for (const n of nodes.values()) n.children.sort(byTypeAndName);
+  roots.sort(byTypeAndName);
+
+  M = { users, groups, memberOf, nodes, roots, assignments: [...unique.values()], principalCache: new Map(), unknownUsers: new Map() };
+
+  const assigned = new Set(M.assignments.map(a => a.principalKey));
+  M.usersWithAccess = [...users.values()].filter(u => [...principalsFor(u.key).keys()].some(p => assigned.has(p)));
+  for (const a of M.assignments) {
+    if (/^user$/i.test(a.principalType) && !users.has(a.principalKey) && !M.unknownUsers.has(a.principalKey)) {
+      const u = { key: a.principalKey, id: a.principalId, name: 'Unknown user', upn: '', type: '' };
+      M.unknownUsers.set(u.key, u);
+      M.usersWithAccess.push(u);
+    }
+  }
+}
+
+// Assignments are stored once at their own scope; collect them from the node, its parents,
+// its path prefixes (child resources) and the root scope.
+function assignmentsFor(node, byScope) {
+  const scopes = new Set(['', node.id]);
+  for (let n = node.parent; n; n = n.parent) scopes.add(n.id);
+  for (let i = node.id.lastIndexOf('/'); i > 0; i = node.id.lastIndexOf('/', i - 1)) scopes.add(node.id.slice(0, i));
+  const result = [];
+  for (const s of scopes) for (const a of byScope.get(s) || []) result.push({ ...a, inherited: s !== node.id });
+  return result;
+}
+
+// Map of principal key -> chain of group keys leading to it ([] = the user itself)
+function principalsFor(userKey) {
+  if (M.principalCache.has(userKey)) return M.principalCache.get(userKey);
+  const result = new Map([[userKey, []]]);
+  const queue = [userKey];
+  while (queue.length) {
+    const p = queue.shift();
+    for (const g of M.memberOf.get(p) || []) {
+      if (!result.has(g)) { result.set(g, [...result.get(p), g]); queue.push(g); }
+    }
+  }
+  M.principalCache.set(userKey, result);
+  return result;
+}
+
+const lookupUser = k => M.users.get(k) || M.unknownUsers.get(k);
+const groupName = k => M.groups.get(k)?.name || k;
+
+function principalName(a) {
+  return M.users.get(a.principalKey)?.name || M.groups.get(a.principalKey)?.name || `Unknown ${a.principalType || 'principal'}`;
+}
+
+function isUnknownPrincipal(a) {
+  return !M.users.get(a.principalKey)?.name && !M.groups.get(a.principalKey)?.name;
+}
+
+function viaLabel(chain) {
+  if (!chain.length) return 'Directly to user';
+  const names = chain.map(groupName);
+  return chain.length === 1 ? `Group: ${names[0]}` : `Group: ${names.at(-1)} (nested: ${names.join(' → ')})`;
+}
+
+function kindLabel(a) {
+  if (a.kind === 'Permanent') return 'Active permanent';
+  if (a.kind === 'Unknown') return 'Active (duration unknown; re-export to refresh PIM details)';
+  if (a.kind === 'Eligible') return a.endTime ? `Eligible (eligibility ends ${fmtDate(a.endTime)})` : 'Eligible (no end date)';
+  return a.endTime ? `Active time-bound until ${fmtDate(a.endTime)}` : 'Active time-bound (end time unavailable)';
+}
+
+function scopeName(a) {
+  const n = M.nodes.get(a.scopeKey);
+  if (n) return n.name;
+  return a.scopeKey === '' ? 'Root (/)' : a.scope.replace(/\/+$/, '').split('/').at(-1);
+}
+
+function scopeType(scope) {
+  const n = M.nodes.get(norm(scope));
+  if (n) return typeLabel(n.type);
+  const s = norm(scope);
+  if (s === '') return 'Root';
+  if (/\/managementgroups\/[^/]+$/.test(s)) return 'Management group';
+  if (/^\/subscriptions\/[^/]+$/.test(s)) return 'Subscription';
+  if (/\/resourcegroups\/[^/]+$/.test(s)) return 'Resource group';
+  const m = scope.match(/\/providers\/(.+)$/i);
+  if (!m) return 'Resource';
+  const parts = m[1].split('/');
+  return [parts[0], ...parts.slice(1).filter((_, i) => i % 2 === 0)].join('/');
+}
+
+// ---------- components ----------
+function createTree(container, onSelect) {
+  container.replaceChildren();
+  if (!M.roots.length) {
+    container.append(el('div', { class: 'empty', text: 'No Azure estate data in this report. Re-run Start-AzureAccessExplorer.' }));
+    return { rows: new Map(), select() {}, expandTo() {}, setAll() {}, refreshHighlights() {} };
+  }
+  const rows = new Map();
+  let selected = null;
+  const build = n => {
+    const caret = el('span', { class: 'caret' + (n.children.length ? '' : ' leaf'), text: '▾' });
+    const row = el('div', { class: 'node', title: n.rawId },
+      caret, el('span', { text: typeIcon(n.type) }), el('span', { text: n.name }), el('span', { class: 'type', text: typeLabel(n.type) }),
+      el('span', { class: 'highlight-notice', text: '!', role: 'img', 'aria-label': 'Highlighted resources inside this collapsed branch', title: 'Highlighted resources inside this collapsed branch' }));
+    const li = el('li', { class: n.type === 'ManagementGroup' ? null : 'collapsed' }, row);
+    caret.addEventListener('click', e => { e.stopPropagation(); li.classList.toggle('collapsed'); });
+    row.addEventListener('dblclick', () => li.classList.toggle('collapsed'));
+    row.addEventListener('click', () => onSelect(n));
+    rows.set(n.id, { row, li });
+    if (n.children.length) li.append(el('ul', null, n.children.map(build)));
+    return li;
+  };
+  container.append(el('ul', null, M.roots.map(build)));
+  return {
+    rows,
+    select(id) {
+      if (selected) rows.get(selected)?.row.classList.remove('selected');
+      selected = id;
+      if (id) rows.get(id)?.row.classList.add('selected');
+    },
+    expandTo(n) {
+      for (let p = n.parent; p; p = p.parent) rows.get(p.id).li.classList.remove('collapsed');
+    },
+    setAll(collapsed) {
+      for (const r of rows.values()) if (r.li.lastElementChild.tagName === 'UL') r.li.classList.toggle('collapsed', collapsed);
+    },
+    refreshHighlights(matches = n => rows.get(n.id).row.classList.contains('hl')) {
+      const visit = n => {
+        let descendantHighlighted = false;
+        for (const child of n.children) {
+          if (visit(child)) descendantHighlighted = true;
+        }
+        const { row } = rows.get(n.id);
+        row.classList.toggle('has-highlight-descendant', descendantHighlighted);
+        return descendantHighlighted || matches(n);
+      };
+      M.roots.forEach(visit);
+    }
+  };
+}
+
+function createCombo(host, placeholderText, onSelect) {
+  let items = [], filtered = [], active = -1, current = null;
+  const input = el('input', { type: 'text', placeholder: placeholderText, autocomplete: 'off', role: 'combobox' });
+  const list = el('div', { class: 'list', role: 'listbox' });
+  const clear = el('button', { class: 'clear', type: 'button', title: 'Clear', text: '×' });
+  const root = el('div', { class: 'combo' }, input, clear, list);
+  host.replaceChildren(root);
+
+  const render = query => {
+    const q = query.trim().toLowerCase();
+    filtered = items.filter(i => !q || i.search.includes(q));
+    const shown = filtered.slice(0, 200);
+    list.replaceChildren(...shown.map((it, idx) =>
+      el('div', { class: 'opt' + (idx === active ? ' active' : ''), onmousedown: e => { e.preventDefault(); pick(it); } },
+        it.label, it.sub ? el('small', { text: it.sub }) : null)));
+    if (filtered.length > shown.length) list.append(el('div', { class: 'more', text: `${filtered.length - shown.length} more – keep typing to narrow down` }));
+    if (!filtered.length) list.append(el('div', { class: 'more', text: items.length ? 'No matches' : 'No users loaded' }));
+    list.querySelector('.opt.active')?.scrollIntoView({ block: 'nearest' });
+  };
+  const pick = it => { current = it; input.value = it.label; root.classList.remove('open'); input.blur(); onSelect(it); };
+
+  input.addEventListener('focus', () => { active = -1; input.select(); render(''); root.classList.add('open'); });
+  input.addEventListener('input', () => { active = -1; render(input.value); root.classList.add('open'); });
+  input.addEventListener('blur', () => { root.classList.remove('open'); input.value = current ? current.label : ''; });
+  input.addEventListener('keydown', e => {
+    const max = Math.min(filtered.length, 200) - 1;
+    if (e.key === 'ArrowDown') { active = Math.min(active + 1, max); render(input.value); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { active = Math.max(active - 1, 0); render(input.value); e.preventDefault(); }
+    else if (e.key === 'Enter' && filtered.length) pick(filtered[Math.max(active, 0)]);
+    else if (e.key === 'Escape') input.blur();
+  });
+  clear.addEventListener('click', () => { current = null; input.value = ''; onSelect(null); });
+
+  return {
+    setItems(newItems) {
+      items = newItems.map(i => ({ ...i, search: `${i.label} ${i.sub || ''} ${i.id || ''}`.toLowerCase() }));
+      current = null;
+      input.value = '';
+    },
+    select(key) {
+      const it = items.find(i => i.key === key);
+      if (it) pick(it);
+      return !!it;
+    }
+  };
+}
+
+function userItems(list) {
+  return list.map(u => ({ key: u.key, id: u.id, label: u.name, sub: u.upn || u.id })).sort((a, b) => a.label.localeCompare(b.label));
+}
+
+function resourceCard(container, n) {
+  show(container, kv([['Name', n.name], ['Resource ID', el('span', { class: 'mono', text: n.rawId })], ['Type', typeLabel(n.type)]]));
+}
+
+function resourceSearch(tree, inputId) {
+  const query = $(inputId).value.trim().toLowerCase();
+  const matches = new Set();
+  for (const n of M.nodes.values()) {
+    const match = query.length > 3 && n.name.toLowerCase().includes(query);
+    tree.rows.get(n.id).row.classList.toggle('search-match', match);
+    if (match) {
+      matches.add(n.id);
+      tree.expandTo(n);
+    }
+  }
+  return matches;
+}
+
+// ---------- Tab 1: per user access ----------
+const T1 = { tree: null, combo: null, user: null, principals: null };
+
+function t1Filters() {
+  return {
+    inherited: $('#t1-inherited').checked, group: $('#t1-group').checked,
+    eligible: $('#t1-eligible').checked, active: $('#t1-active').checked
+  };
+}
+
+function t1Matches(node, f = t1Filters()) {
+  return node.assignments.filter(a => {
+    const chain = T1.principals.get(a.principalKey);
+    return chain &&
+      (f.inherited || !a.inherited) &&
+      (f.group || chain.length === 0) &&
+      (f.eligible || a.kind !== 'Eligible') &&
+      (f.active || a.kind !== 'Active');
+  });
+}
+
+function t1Highlight() {
+  const treeEl = $('#t1-tree');
+  treeEl.classList.toggle('filtering', !!T1.user);
+  const f = t1Filters();
+  const hit = new Set();
+  for (const n of M.nodes.values()) {
+    const { row } = T1.tree.rows.get(n.id);
+    const has = !!T1.user && t1Matches(n, f).length > 0;
+    if (has) hit.add(n.id);
+    row.classList.toggle('hl', has);
+    row.classList.toggle('dim', !!T1.user && !has);
+  }
+  // Reveal the top-most highlighted nodes without expanding everything beneath them
+  for (const id of hit) {
+    const n = M.nodes.get(id);
+    if (!n.parent || !hit.has(n.parent.id)) T1.tree.expandTo(n);
+  }
+  const searchMatches = resourceSearch(T1.tree, '#t1-search');
+  T1.tree.refreshHighlights(n => searchMatches.has(n.id) || (!!T1.user && t1Matches(n, { ...f, inherited: false }).length > 0));
+}
+
+function t1SelectUser(item) {
+  T1.user = item ? lookupUser(item.key) : null;
+  T1.principals = T1.user ? principalsFor(T1.user.key) : null;
+  T1.tree.select(null);
+  placeholder($('#t1-resource'), 'Select a resource.');
+  placeholder($('#t1-access'), 'Select a highlighted resource.');
+  if (!T1.user) placeholder($('#t1-user'), 'No user selected.');
+  else {
+    const groups = [...(M.memberOf.get(T1.user.key) || [])].map(groupName);
+    show($('#t1-user'), kv([
+      ['Display name', T1.user.name], ['UPN', T1.user.upn], ['User type', T1.user.type],
+      ['Object ID', el('span', { class: 'mono', text: T1.user.id })],
+      ['Groups', groups.length ? groups.sort().join(', ') : 'None'],
+      M.groups.size && ['Nested groups', String(T1.principals.size - 1 - groups.length)]
+    ]));
+  }
+  t1Highlight();
+}
+
+function t1SelectNode(n) {
+  if (!T1.user) {
+    T1.tree.select(n.id);
+    resourceCard($('#t1-resource'), n);
+    placeholder($('#t1-access'), 'Select a user to see access.');
+    return;
+  }
+  const matches = t1Matches(n);
+  if (!matches.length) {
+    if (!T1.tree.rows.get(n.id).row.classList.contains('search-match')) return;
+    T1.tree.select(n.id);
+    resourceCard($('#t1-resource'), n);
+    placeholder($('#t1-access'), 'No access assignments match the selected user and access filters.');
+    return;
+  }
+  T1.tree.select(n.id);
+  resourceCard($('#t1-resource'), n);
+  show($('#t1-access'), matches.map(a => el('div', { class: 'assignment' },
+    el('div', { class: 'role' },
+      el('a', { href: '#', class: 'role-link', title: 'Show in Roles', onclick: e => { e.preventDefault(); openRole(a.role); } }, a.role),
+      el('span', { class: 'badge ' + a.kind, text: ({ Active: 'Active time-bound', Permanent: 'Active permanent' })[a.kind] || a.kind })),
+    kv([
+      ['Assignment', a.inherited ? `Inherited from ${scopeName(a)} (${scopeType(a.scope)})` : 'Direct'],
+      ['Scope', el('span', { class: 'mono', text: a.scope })],
+      ['Granted to', viaLabel(T1.principals.get(a.principalKey))],
+      ['Status', kindLabel(a)],
+      a.startTime && ['Start time', fmtDate(a.startTime)],
+      a.assignmentType && ['PIM assignment type', a.assignmentType],
+      ['Condition', a.condition ? el('code', { text: a.condition }) : 'None']
+    ]))));
+}
+
+function renderTab1() {
+  T1.tree = createTree($('#t1-tree'), t1SelectNode);
+  T1.combo.setItems(userItems(M.usersWithAccess));
+  t1SelectUser(null);
+}
+
+// ---------- Tab 2: per resource access ----------
+const T2 = { tree: null, node: null, sort: { key: 'name', dir: 1 } };
+
+function t2RenderAccess() {
+  const n = T2.node;
+  $('#t2-bicep').hidden = !n || $('#t2-inherited').checked;
+  if (!n) return;
+  const inherited = $('#t2-inherited').checked;
+  const principals = new Map();
+  for (const a of n.assignments) {
+    if (!inherited && a.inherited) continue;
+    if (!principals.has(a.principalKey)) principals.set(a.principalKey, { key: a.principalKey, name: principalName(a), id: a.principalId, type: a.principalType, roles: new Set() });
+    principals.get(a.principalKey).roles.add(`${a.role} (${kindLabel(a)})`);
+  }
+  const { key, dir } = T2.sort;
+  const sortValue = p => key === 'role' ? [...p.roles].sort().join(', ') : p[key];
+  const list = [...principals.values()].sort((a, b) => dir * String(sortValue(a)).localeCompare(String(sortValue(b))));
+  if (!list.length) return placeholder($('#t2-access'), 'No access assignments.');
+  show($('#t2-access'), el('table', { class: 'grid' },
+    el('thead', null, el('tr', null,
+      [['name', 'Name'], ['role', 'Role'], ['id', 'Object ID']].map(([column, label]) =>
+        el('th', { 'aria-sort': key === column ? (dir === 1 ? 'ascending' : 'descending') : 'none' },
+          el('button', { type: 'button', class: 'small', onclick: () => {
+            T2.sort = { key: column, dir: key === column ? -dir : 1 };
+            t2RenderAccess();
+          } }, label + (key === column ? (dir === 1 ? ' ▲' : ' ▼') : '')))),
+      el('th', { text: 'Granted via' }))),
+    el('tbody', null, list.map(p => el('tr', null,
+      el('td', null,
+        /^user$/i.test(p.type)
+          ? el('a', { href: '#', class: 'user-link', title: 'Show in Per user access', onclick: e => { e.preventDefault(); openUserAccess(p.key); } }, p.name)
+          : p.name,
+        el('span', { class: 'badge', text: p.type })),
+      el('td', null, [...p.roles].sort().map((r, i) => [i ? el('br') : null, r])),
+      el('td', { class: 'id', text: p.id }),
+      el('td', { text: /^(group|foreigngroup)$/i.test(p.type) || M.groups.has(p.key) ? 'Group' : 'Direct' }))))));
+}
+
+function t2SelectNode(n) {
+  T2.node = n;
+  T2.tree.select(n.id);
+  resourceCard($('#t2-resource'), n);
+  t2RenderAccess();
+}
+
+function renderTab2() {
+  T2.node = null;
+  $('#t2-bicep').hidden = true;
+  T2.tree = createTree($('#t2-tree'), t2SelectNode);
+  placeholder($('#t2-resource'), 'Select a resource.');
+  placeholder($('#t2-access'), 'Select a resource.');
+  t2Highlight();
+}
+
+function t2Highlight() {
+  const directOnly = !$('#t2-inherited').checked;
+  const unknownOnly = $('#t2-unknown').checked;
+  for (const n of M.nodes.values()) {
+    const has = unknownOnly
+      ? n.assignments.some(a => (!directOnly || !a.inherited) && isUnknownPrincipal(a))
+      : directOnly && n.assignments.some(a => !a.inherited);
+    T2.tree.rows.get(n.id).row.classList.toggle('hl', has);
+  }
+  const searchMatches = resourceSearch(T2.tree, '#t2-search');
+  T2.tree.refreshHighlights(n => searchMatches.has(n.id) || T2.tree.rows.get(n.id).row.classList.contains('hl'));
+}
+
+// ---------- Tab 2: Bicep export of direct role assignments ----------
+const BICEP_PRINCIPAL_TYPES = ['User', 'Group', 'ServicePrincipal', 'ForeignGroup', 'Device'];
+const bicepString = s => "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\$\{/g, '\\${').replace(/\r?\n/g, '\\n') + "'";
+const bicepComment = s => String(s).replace(/[\r\n]+/g, ' ');
+
+function t2Bicep(n) {
+  const segments = n.rawId.split('/');
+  const lines = [], skipped = [], seen = new Set();
+  let scopeName, roleIdFunction, deploy, existing = null;
+  if (n.type === 'ManagementGroup') {
+    lines.push("targetScope = 'managementGroup'", '');
+    scopeName = 'managementGroup().id';
+    roleIdFunction = 'tenantResourceId';
+    deploy = `New-AzManagementGroupDeployment -ManagementGroupId '${segments.at(-1)}' -Location '<location>' -TemplateFile '<file>'`;
+  } else if (n.type === 'Subscription') {
+    lines.push("targetScope = 'subscription'", '');
+    scopeName = 'subscription().id';
+    roleIdFunction = 'subscriptionResourceId';
+    deploy = `Set-AzContext -Subscription '${segments[2]}'; New-AzSubscriptionDeployment -Location '<location>' -TemplateFile '<file>'`;
+  } else {
+    lines.push("targetScope = 'resourceGroup'", '');
+    roleIdFunction = 'subscriptionResourceId';
+    deploy = `Set-AzContext -Subscription '${segments[2]}'; New-AzResourceGroupDeployment -ResourceGroupName '${segments[4]}' -TemplateFile '<file>'`;
+    if (n.type === 'ResourceGroup') scopeName = 'resourceGroup().id';
+    else {
+      // /subscriptions/x/resourceGroups/y/providers/<namespace>/<type>/<name>[/<childType>/<childName>...]
+      const parts = n.rawId.split('/providers/').at(-1).split('/');
+      const type = [parts[0], ...parts.slice(1).filter((_, i) => i % 2 === 0)].join('/');
+      const name = parts.slice(2).filter((_, i) => i % 2 === 0).join('/');
+      existing = 'targetResource';
+      scopeName = `${existing}.id`;
+      lines.push(
+        `// TODO: Replace API-VERSION with a valid API version for ${type}, e.g. from`,
+        `// https://learn.microsoft.com/azure/templates/${type.toLowerCase()} or (Get-AzResourceProvider -ProviderNamespace ${parts[0]}).ResourceTypes`,
+        `resource ${existing} '${type}@API-VERSION' existing = {`, `  name: ${bicepString(name)}`, '}', '');
+    }
+  }
+
+  let index = 0;
+  for (const a of n.assignments) {
+    if (a.inherited) continue;
+    const key = [a.principalKey, norm(a.roleDefinitionId) || a.role.toLowerCase()].join('|');
+    const label = `${principalName(a)} (${a.principalId}) - ${a.role}`;
+    if (a.kind === 'Eligible') { skipped.push(`${label}: PIM eligible assignment`); continue; }
+    if (a.kind === 'Unknown') { skipped.push(`${label}: assignment duration unknown; re-export to refresh PIM details`); continue; }
+    if (seen.has(key)) continue;
+    const role = (raw.roles || []).find(r => r.Name.toLowerCase() === a.role.toLowerCase());
+    if (!role) { skipped.push(`${label}: role not found in AzureRoleDefinitions.json.gz`); continue; }
+    seen.add(key);
+    const roleId = `${roleIdFunction}('Microsoft.Authorization/roleDefinitions', '${role.Id}')`;
+    const type = BICEP_PRINCIPAL_TYPES.find(t => t.toLowerCase() === a.principalType.toLowerCase());
+    lines.push(`// ${bicepComment(label)}${a.kind === 'Active' ? ` - active time-bound${a.endTime ? ` until ${a.endTime}` : ' (end time unavailable)'}, deployed as a permanent assignment` : ''}`);
+    lines.push(`resource roleAssignment${index} 'Microsoft.Authorization/roleAssignments@2022-04-01' = {`);
+    if (existing) lines.push(`  scope: ${existing}`);
+    lines.push(`  name: guid(${scopeName}, '${a.principalId}', ${roleId})`, '  properties: {',
+      `    roleDefinitionId: ${roleId}`, `    principalId: '${a.principalId}'`);
+    if (type) lines.push(`    principalType: '${type}'`);
+    if (a.condition) lines.push(`    condition: ${bicepString(a.condition)}`, "    conditionVersion: '2.0'");
+    lines.push('  }', '}', '');
+    index++;
+  }
+
+  const header = [
+    '// This is a best-effort export and may not work as expected.',
+    `// Direct role assignments for ${bicepComment(n.name)} (${typeLabel(n.type)})`,
+    `// Scope: ${n.rawId}`,
+    `// Generated by Azure Access Explorer ${new Date().toISOString()}`,
+    `// Deploy: ${deploy}`,
+    ...skipped.map(s => `// Skipped: ${bicepComment(s)}`),
+    ''
+  ];
+  if (!index) header.push('// No deployable role assignments.', '');
+  return [...header, ...lines].join('\n').trimEnd() + '\n';
+}
+
+async function saveFile(content, suggestedName, description, mimeType, extension) {
+  if (window.showSaveFilePicker) {
+    try {
+      const handle = await window.showSaveFilePicker({ suggestedName, types: [{ description, accept: { [mimeType]: [extension] } }] });
+      const writable = await handle.createWritable();
+      await writable.write(content);
+      await writable.close();
+    } catch (e) {
+      if (e.name !== 'AbortError') alert('Could not save file: ' + e.message);
+    }
+    return;
+  }
+  const link = el('a', { href: URL.createObjectURL(new Blob([content], { type: mimeType })), download: suggestedName });
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+function t2ExportBicep() {
+  const n = T2.node;
+  if (!n) return;
+  return saveFile(t2Bicep(n), `${n.name.replace(/[\\/:*?"<>|]/g, '_')}-access.bicep`, 'Bicep file', 'text/plain', '.bicep');
+}
+
+function saveReport() {
+  const name = decodeURIComponent(location.pathname.split('/').pop() || '') || 'AccessExplorer.html';
+  return saveFile(REPORT_SOURCE, name, 'HTML report', 'text/html', '.html');
+}
+
+// ---------- Tab 3: per user details ----------
+const T3 = { combo: null, rows: [], sort: { key: 'name', dir: 1 } };
+const T3_COLUMNS = [
+  ['name', 'Resource name'], ['type', 'Resource type'], ['id', 'Resource ID'],
+  ['role', 'Role'], ['status', 'Assignment status'], ['via', 'Granted via']
+];
+
+function t3SelectUser(item) {
+  if (!item) {
+    T3.rows = [];
+    $('#t3-count').textContent = '';
+    return placeholder($('#t3-table'), 'Select a user.');
+  }
+  const principals = principalsFor(item.key);
+  T3.rows = M.assignments.filter(a => principals.has(a.principalKey)).map(a => ({
+    name: scopeName(a), type: scopeType(a.scope), id: a.scope, role: a.role,
+    status: kindLabel(a), via: viaLabel(principals.get(a.principalKey))
+  }));
+  t3Render();
+}
+
+function t3Render() {
+  if (!$('#t3-combo input').value && !T3.rows.length) return;
+  const q = $('#t3-search').value.trim().toLowerCase();
+  const { key, dir } = T3.sort;
+  const rows = T3.rows
+    .filter(r => !q || T3_COLUMNS.some(([k]) => String(r[k]).toLowerCase().includes(q)))
+    .sort((a, b) => dir * String(a[key]).localeCompare(String(b[key])));
+  $('#t3-count').textContent = `${rows.length} of ${T3.rows.length} assignments`;
+  if (!T3.rows.length) return placeholder($('#t3-table'), 'No access found for this user.');
+  show($('#t3-table'), el('table', { class: 'grid' },
+    el('thead', null, el('tr', null, T3_COLUMNS.map(([k, label]) =>
+      el('th', { class: 'sortable', onclick: () => { T3.sort = { key: k, dir: T3.sort.key === k ? -T3.sort.dir : 1 }; t3Render(); } },
+        label + (k === key ? (dir === 1 ? ' ▲' : ' ▼') : ''))))),
+    el('tbody', null, rows.map(r => el('tr', null, T3_COLUMNS.map(([k]) => el('td', { class: k === 'id' ? 'id' : null, text: r[k] })))))));
+}
+
+function renderTab3() {
+  T3.combo.setItems(userItems([...M.users.values()]));
+  $('#t3-search').value = '';
+  t3SelectUser(null);
+}
+
+// ---------- Tab 4: roles ----------
+function renderTab4() {
+  const select = $('#t4-select');
+  const roles = (raw.roles || []).slice().sort((a, b) => a.Name.localeCompare(b.Name));
+  select.replaceChildren(el('option', { value: '', text: roles.length ? 'Select a role…' : 'No role data in this report' }),
+    ...roles.map(r => el('option', { value: r.Id, text: r.Name + (r.IsCustom === true ? ' (custom)' : '') })));
+  placeholder($('#t4-role'), 'Select a role.');
+}
+
+function t4Show() {
+  const role = (raw.roles || []).find(r => r.Id === $('#t4-select').value);
+  if (!role) return placeholder($('#t4-role'), 'Select a role.');
+  const section = (title, value) => {
+    const items = value || [];
+    return el('div', { class: 'perm-section' }, el('h4', { text: `${title} (${items.length})` }),
+      items.length ? el('ul', { class: 'perm' }, items.map(i => el('li', { text: i }))) : el('div', { class: 'hint', text: 'None' }));
+  };
+  show($('#t4-role'),
+    kv([['Name', role.Name], ['ID', el('span', { class: 'mono', text: role.Id })], ['Custom role', role.IsCustom === true ? 'Yes' : 'No'], ['Description', role.Description || 'Not provided']]),
+    section('Actions', role.Actions), section('NotActions', role.NotActions),
+    section('DataActions', role.DataActions), section('NotDataActions', role.NotDataActions),
+    section('Assignable scopes', role.AssignableScopes));
+}
+
+// ---------- wiring ----------
+function setupSplitDivider(section) {
+  const details = section.querySelector('.details');
+  const divider = el('div', {
+    class: 'split-divider', role: 'separator', tabindex: '0',
+    'aria-orientation': 'vertical', 'aria-label': 'Resize resource browser and information panels',
+    'aria-controls': details.id = `${section.id}-details`,
+    title: 'Drag to resize; use Left/Right arrow keys when focused'
+  });
+  details.before(divider);
+  const resize = width => {
+    const total = section.getBoundingClientRect().width - 8;
+    const max = Math.max(0, Math.min(total - Math.min(240, total * .3), total * .7));
+    const min = Math.min(280, max);
+    const value = Math.round(Math.max(min, Math.min(max, width)));
+    section.style.setProperty('--details-width', `${value}px`);
+    divider.setAttribute('aria-valuemin', String(Math.round(min)));
+    divider.setAttribute('aria-valuemax', String(Math.round(max)));
+    divider.setAttribute('aria-valuenow', String(value));
+    divider.setAttribute('aria-valuetext', `Information panel ${value} pixels wide`);
+  };
+  let drag = null;
+  divider.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    e.preventDefault();
+    divider.focus();
+    drag = { id: e.pointerId, x: e.clientX, width: details.getBoundingClientRect().width };
+    divider.setPointerCapture(e.pointerId);
+    document.body.classList.add('resizing');
+  });
+  divider.addEventListener('pointermove', e => {
+    if (drag && drag.id === e.pointerId) resize(drag.width + drag.x - e.clientX);
+  });
+  const finish = e => {
+    if (!drag || drag.id !== e.pointerId) return;
+    drag = null;
+    document.body.classList.remove('resizing');
+    if (divider.hasPointerCapture(e.pointerId)) divider.releasePointerCapture(e.pointerId);
+  };
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(event => divider.addEventListener(event, finish));
+  divider.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const width = details.getBoundingClientRect().width;
+    resize(e.key === 'Home' ? Infinity : e.key === 'End' ? 0 : width + (e.key === 'ArrowLeft' ? 24 : -24));
+  });
+  const observer = new ResizeObserver(() => {
+    if (section.getBoundingClientRect().width) resize(details.getBoundingClientRect().width);
+  });
+  observer.observe(section);
+}
+document.querySelectorAll('.split').forEach(setupSplitDivider);
+
+function refresh() {
+  buildModel();
+  renderTab1();
+  renderTab2();
+  renderTab3();
+  renderTab4();
+}
+
+T1.combo = createCombo($('#t1-combo'), 'Search users with access…', t1SelectUser);
+T3.combo = createCombo($('#t3-combo'), 'Search users…', t3SelectUser);
+['#t1-inherited', '#t1-group', '#t1-eligible', '#t1-active'].forEach(id => $(id).addEventListener('change', t1Highlight));
+$('#t1-search').addEventListener('input', t1Highlight);
+$('#t2-search').addEventListener('input', t2Highlight);
+$('#t2-inherited').addEventListener('change', () => { t2Highlight(); t2RenderAccess(); });
+$('#t2-unknown').addEventListener('change', t2Highlight);
+$('#t2-bicep').addEventListener('click', t2ExportBicep);
+$('#save-report').addEventListener('click', saveReport);
+let themeToggleCount = 0;
+let randomThemeActive = false;
+const randomThemeProperties = [
+  '--accent', '--accent-bg', '--border', '--muted', '--bg', '--hl', '--hl-border',
+  '--text', '--surface', '--surface-2', '--hover', '--line', '--about', '--about-border',
+  '--notice', '--ok-bg', '--ok', '--eligible-bg', '--eligible', '--active-bg', '--active'
+];
+function randomizeTheme() {
+  const style = document.documentElement.style;
+  const used = new Set(randomThemeProperties.map(property => style.getPropertyValue(property)).filter(Boolean));
+  for (const property of randomThemeProperties) {
+    let value;
+    do {
+      value = '#' + (crypto.getRandomValues(new Uint32Array(1))[0] & 0xffffff).toString(16).padStart(6, '0');
+    } while (used.has(value));
+    used.add(value);
+    style.setProperty(property, value);
+  }
+}
+function setTheme(light) {
+  if (light) delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = 'dark';
+  if (randomThemeActive) document.documentElement.dataset.palette = 'bright';
+  else {
+    delete document.documentElement.dataset.palette;
+    for (const property of randomThemeProperties) document.documentElement.style.removeProperty(property);
+  }
+  $('#theme-toggle').checked = light;
+  try { localStorage.setItem('aae-theme', light ? 'light' : 'dark'); } catch { /* storage unavailable */ }
+}
+$('#theme-toggle').addEventListener('change', e => {
+  themeToggleCount = Math.min(themeToggleCount + 1, 3);
+  randomThemeActive = themeToggleCount > 2 && Math.random() < .5;
+  if (randomThemeActive) randomizeTheme();
+  setTheme(e.target.checked);
+});
+try { if (localStorage.getItem('aae-theme') === 'light') setTheme(true); } catch { /* storage unavailable */ }
+$('#t3-search').addEventListener('input', t3Render);
+$('#t4-select').addEventListener('change', t4Show);
+document.querySelectorAll('[data-expand]').forEach(b => b.addEventListener('click', () => (b.dataset.expand === 't1' ? T1 : T2).tree.setAll(false)));
+document.querySelectorAll('[data-collapse]').forEach(b => b.addEventListener('click', () => (b.dataset.collapse === 't1' ? T1 : T2).tree.setAll(true)));
+function switchTab(id) {
+  document.querySelectorAll('nav.tabs button, .tab').forEach(x => x.classList.remove('active'));
+  document.querySelector(`nav.tabs button[data-tab="${id}"]`).classList.add('active');
+  $('#' + id).classList.add('active');
+}
+
+function openUserAccess(userKey) {
+  switchTab('tab1');
+  T1.combo.select(userKey);
+}
+
+function openRole(name) {
+  const role = (raw.roles || []).find(r => r.Name.toLowerCase() === name.toLowerCase());
+  if (!role) {
+    alert(`Role "${name}" is not in the role inventory of this report. Re-run Start-AzureAccessExplorer to refresh it.`);
+    return;
+  }
+  switchTab('tab4');
+  $('#t4-select').value = role.Id;
+  t4Show();
+}
+
+document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+document.addEventListener('keydown', e => {
+  if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.defaultPrevented ||
+      e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing ||
+      document.querySelector('dialog[open]') || document.body.classList.contains('resizing') ||
+      e.target.isContentEditable || e.target.closest('input, textarea, select, [role="separator"]')) return;
+  const tabs = [...document.querySelectorAll('nav.tabs button')];
+  const current = tabs.findIndex(tab => tab.classList.contains('active'));
+  if (current < 0) return;
+  const next = tabs[(current + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
+  e.preventDefault();
+  switchTab(next.dataset.tab);
+  next.focus();
+});
+document.querySelectorAll('[data-help]').forEach(b => b.addEventListener('click', () => {
+  const tpl = document.getElementById('help-' + b.dataset.help);
+  $('#help-title').textContent = tpl.dataset.title;
+  $('#help-body').replaceChildren(tpl.content.cloneNode(true));
+  $('#help-dialog').showModal();
+}));
+$('#help-close').addEventListener('click', () => $('#help-dialog').close());
+$('#about-btn').addEventListener('click', () => {
+  $('#help-title').textContent = 'About';
+  $('#help-body').replaceChildren(el('p', { text: 'This thing was vibecoded. Please dont look at the source code, and forgive me for burning down the rainforest...' }));
+  $('#help-dialog').showModal();
+});
+$('#help-dialog').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+loadEmbeddedData();
+</script>
+</body>
+</html>
+
