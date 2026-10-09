@@ -23,6 +23,7 @@
     --ok-bg: #1d3b1f; --ok: #7fd47f; --eligible-bg: #33264d; --eligible: #c4a3ff; --active-bg: #47291a; --active: #f5a26e;
     --shadow: rgba(0,0,0,.5);
   }
+  :root[data-palette="bright"] { color-scheme: light; }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body { font: 14px/1.4 "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); display: flex; flex-direction: column; }
@@ -187,6 +188,7 @@
       <div class="controls"><label>Find resource <input class="resource-search" id="t2-search" type="search" placeholder="Type at least 4 characters" autocomplete="off"></label></div>
       <div class="controls">
         <label><input type="checkbox" id="t2-inherited"> Include inherited</label>
+        <label><input type="checkbox" id="t2-unknown"> Show only unknown</label>
         <button class="small" data-expand="t2">Expand all</button>
         <button class="small" data-collapse="t2">Collapse all</button>
       </div>
@@ -267,13 +269,14 @@
   <h3>Include inherited</h3>
   <ul>
     <li><b>Unchecked</b> (default): the Access list only shows assignments made directly on the selected item, and every item with at least one direct assignment is highlighted.</li>
-    <li><b>Checked</b>: the Access list also includes assignments inherited from parent scopes. The tree has no highlights.</li>
+    <li><b>Checked</b>: the Access list also includes assignments inherited from parent scopes. Assignment highlights are off unless <b>Show only unknown</b> is checked.</li>
   </ul>
+  <p><b>Show only unknown</b> highlights only locations with assignments to entities that cannot be resolved in the report's user or group inventory. With <b>Include inherited</b> checked, inherited assignments also count. This does not refer to unknown PIM duration, and does not hide other assignments in the Access list. Resource search outlines remain independent.</p>
   <h3>Export as Bicep</h3>
   <p>When <b>Include inherited</b> is unchecked and an item is selected, <b>Export access as Bicep</b> saves the direct role assignments as <code>&lt;resourceName&gt;-access.bicep</code>. The file header shows the deployment command to use. For individual resources, replace the <code>API-VERSION</code> placeholder with a valid API version before deploying. Eligible assignments, assignments with unknown duration and roles not found in the role export are listed as skipped comments. Active time-bound assignments are exported as permanent.</p>
   <h3>Resource tree legend</h3>
   <ul>
-    <li><span class="legend-hl">Highlighted</span> items (only when Include inherited is unchecked) have role assignments set directly on them.</li>
+    <li><span class="legend-hl">Highlighted</span> items have direct role assignments, or matching unknown-entity assignments when <b>Show only unknown</b> is checked.</li>
     <li><span class="legend-notice">!</span> on a collapsed item means there is at least one highlighted item further down that branch. Expand the item to find it.</li>
   </ul>
 </template>
@@ -482,6 +485,10 @@ const groupName = k => M.groups.get(k)?.name || k;
 
 function principalName(a) {
   return M.users.get(a.principalKey)?.name || M.groups.get(a.principalKey)?.name || `Unknown ${a.principalType || 'principal'}`;
+}
+
+function isUnknownPrincipal(a) {
+  return !M.users.get(a.principalKey)?.name && !M.groups.get(a.principalKey)?.name;
 }
 
 function viaLabel(chain) {
@@ -792,8 +799,11 @@ function renderTab2() {
 
 function t2Highlight() {
   const directOnly = !$('#t2-inherited').checked;
+  const unknownOnly = $('#t2-unknown').checked;
   for (const n of M.nodes.values()) {
-    const has = directOnly && n.assignments.some(a => !a.inherited);
+    const has = unknownOnly
+      ? n.assignments.some(a => (!directOnly || !a.inherited) && isUnknownPrincipal(a))
+      : directOnly && n.assignments.some(a => !a.inherited);
     T2.tree.rows.get(n.id).row.classList.toggle('hl', has);
   }
   const searchMatches = resourceSearch(T2.tree, '#t2-search');
@@ -1037,15 +1047,45 @@ T3.combo = createCombo($('#t3-combo'), 'Search users…', t3SelectUser);
 $('#t1-search').addEventListener('input', t1Highlight);
 $('#t2-search').addEventListener('input', t2Highlight);
 $('#t2-inherited').addEventListener('change', () => { t2Highlight(); t2RenderAccess(); });
+$('#t2-unknown').addEventListener('change', t2Highlight);
 $('#t2-bicep').addEventListener('click', t2ExportBicep);
 $('#save-report').addEventListener('click', saveReport);
+let themeToggleCount = 0;
+let randomThemeActive = false;
+const randomThemeProperties = [
+  '--accent', '--accent-bg', '--border', '--muted', '--bg', '--hl', '--hl-border',
+  '--text', '--surface', '--surface-2', '--hover', '--line', '--about', '--about-border',
+  '--notice', '--ok-bg', '--ok', '--eligible-bg', '--eligible', '--active-bg', '--active'
+];
+function randomizeTheme() {
+  const style = document.documentElement.style;
+  const used = new Set(randomThemeProperties.map(property => style.getPropertyValue(property)).filter(Boolean));
+  for (const property of randomThemeProperties) {
+    let value;
+    do {
+      value = '#' + (crypto.getRandomValues(new Uint32Array(1))[0] & 0xffffff).toString(16).padStart(6, '0');
+    } while (used.has(value));
+    used.add(value);
+    style.setProperty(property, value);
+  }
+}
 function setTheme(light) {
   if (light) delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = 'dark';
+  if (randomThemeActive) document.documentElement.dataset.palette = 'bright';
+  else {
+    delete document.documentElement.dataset.palette;
+    for (const property of randomThemeProperties) document.documentElement.style.removeProperty(property);
+  }
   $('#theme-toggle').checked = light;
   try { localStorage.setItem('aae-theme', light ? 'light' : 'dark'); } catch { /* storage unavailable */ }
 }
-$('#theme-toggle').addEventListener('change', e => setTheme(e.target.checked));
+$('#theme-toggle').addEventListener('change', e => {
+  themeToggleCount = Math.min(themeToggleCount + 1, 3);
+  randomThemeActive = themeToggleCount > 2 && Math.random() < .5;
+  if (randomThemeActive) randomizeTheme();
+  setTheme(e.target.checked);
+});
 try { if (localStorage.getItem('aae-theme') === 'light') setTheme(true); } catch { /* storage unavailable */ }
 $('#t3-search').addEventListener('input', t3Render);
 $('#t4-select').addEventListener('change', t4Show);
