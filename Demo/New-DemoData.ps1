@@ -130,7 +130,14 @@ foreach ($mg in $managementGroups) {
 }
 NewDemoAssignment "/providers/Microsoft.Management/managementGroups/alz" $users[0].Id 'User' 0
 NewDemoAssignment "/providers/Microsoft.Management/managementGroups/alz-corp" $groups[9].Id 'Group' 1
-NewDemoAssignment "/providers/Microsoft.Management/managementGroups/alz-online" (GetDemoId 800) 'Unknown' 0
+$sharedUnknownUserId = GetDemoId 800
+$sharedUnknownUserScopes = @(
+    '/providers/Microsoft.Management/managementGroups/alz-online',
+    '/providers/Microsoft.Management/managementGroups/alz-corp'
+)
+foreach ($sharedScope in $sharedUnknownUserScopes) {
+    NewDemoAssignment -Scope $sharedScope -PrincipalId $sharedUnknownUserId -PrincipalType 'User' -RoleIndex 0
+}
 NewDemoAssignment "/providers/Microsoft.Management/managementGroups/alz-platform" (GetDemoId 500) 'ServicePrincipal' 0
 
 $subscriptions = @(
@@ -220,7 +227,8 @@ foreach ($category in @(
             }
         }
     )
-    foreach ($entry in $ranked | Sort-Object Rank | Select-Object -First ([math]::Max(0, $target - $alreadyEmpty))) {
+    foreach ($entry in $ranked | Where-Object { $_.Resource.Id -notin $sharedUnknownUserScopes } |
+        Sort-Object Rank | Select-Object -First ([math]::Max(0, $target - $alreadyEmpty))) {
         $null = $unassignedScopes.Add($entry.Resource.Id)
     }
 }

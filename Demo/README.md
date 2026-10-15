@@ -24,6 +24,8 @@ Corp and Online each have four subscriptions. The demo also contains platform, s
 
 Half of the resources, roughly a third of resource groups, two subscriptions and two management groups have no direct assignments. Inherited access remains available wherever parent scopes have assignments. This distribution is reproducible when regenerating the demo.
 
+For testing identity-linked notes, the unknown user with Object ID `00000000-0000-4000-8000-000000000800` has direct Reader assignments on both **Corp** and **Online** management groups. This user is deliberately absent from the user export. Add a note to its name or Object ID under either location and check that it appears under the other location.
+
 Users include **Bobson Dugnutt**, with direct Reader and conditional storage access, and **Nisse Tuta**, with reproducible randomly distributed access. Assignments cover management groups, subscriptions, resource groups, resources and child resources. Groups include two levels of nesting; assignment examples include permanent, eligible, active time-bound, unknown-duration and conditional access.
 
 ## Rebuild after every HTML template change

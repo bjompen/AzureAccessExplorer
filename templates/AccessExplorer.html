@@ -144,6 +144,22 @@
   ul.perm { margin: 0; padding-left: 18px; font-family: Consolas, monospace; font-size: 12px; }
   .perm-section { margin-top: 10px; }
   .perm-section h4 { margin: 0 0 4px; font-size: 13px; }
+  .note-marker { font: inherit; font-size: 11px; border: 1px solid var(--accent); border-radius: 4px; padding: 0 3px; margin-left: 4px; color: var(--accent); background: var(--accent-bg); cursor: pointer; vertical-align: middle; user-select: none; }
+  .note-marker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .note-text { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; }
+  .notes-overlay { position: fixed; inset: auto; margin: 0; z-index: 100; border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; color: var(--text); background: var(--surface); box-shadow: 0 4px 12px var(--shadow); }
+  #note-preview { max-width: min(420px, 90vw); max-height: 40vh; overflow: auto; white-space: pre-wrap; pointer-events: none; font: 13px/1.4 "Segoe UI", system-ui, sans-serif; }
+  .notes-body { padding: 12px 16px; }
+  .notes-body textarea { width: 100%; min-height: 150px; resize: vertical; font: inherit; padding: 8px; border: 1px solid var(--border); border-radius: 4px; color: var(--text); background: var(--surface); }
+  .note-target, .note-content { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .note-target { margin-bottom: 12px; }
+  .notes-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .notes-status { color: var(--muted); font-size: 12px; white-space: pre-wrap; }
+  .notes-status.warning { color: var(--active); font-weight: 600; }
+  .notes-list article { border-top: 1px solid var(--border); padding: 10px 0; }
+  .notes-list h3 { overflow-wrap: anywhere; }
+  #notes-search { max-width: 100%; }
+  .note-conflict { border-top: 1px solid var(--border); padding: 12px 0; }
 </style>
 </head>
 <body>
@@ -153,6 +169,8 @@
   <div class="file-status" id="tenant-status"></div>
   <div class="report-created" id="report-created" hidden></div>
   <button type="button" class="small" id="save-report">💾 Save report as…</button>
+  <button type="button" class="small" id="notes-button">Notes</button>
+  <span id="notes-warning" class="notes-status warning" role="status" hidden></span>
   <label class="theme-switch" title="Toggle colour mode"><input type="checkbox" id="theme-toggle"><span class="track"></span><span id="theme-label">🌙 dark mode</span></label>
 </header>
 <nav class="tabs">
@@ -228,6 +246,47 @@
 <dialog class="help" id="help-dialog" aria-labelledby="help-title">
   <div class="help-head"><h2 id="help-title">Help</h2><button type="button" id="help-close" aria-label="Close help">×</button></div>
   <div class="help-body" id="help-body"></div>
+</dialog>
+
+<button type="button" id="note-add" class="notes-overlay" popover="manual">Add note</button>
+<div id="note-preview" class="notes-overlay" popover="manual" role="tooltip"></div>
+<dialog id="note-editor" class="help" aria-labelledby="note-editor-title">
+  <div class="help-head"><h2 id="note-editor-title">Add note</h2><button type="button" id="note-editor-close" aria-label="Close note editor">×</button></div>
+  <form id="note-form" class="notes-body">
+    <div id="note-target" class="note-target"></div>
+    <label for="note-body">Your findings (plain text)</label>
+    <textarea id="note-body" maxlength="8000" required></textarea>
+    <div class="notes-actions">
+      <button type="submit" class="small">Save note</button>
+      <button type="button" class="small" id="note-delete" hidden>Delete note</button>
+      <button type="button" class="small" id="note-cancel">Cancel</button>
+    </div>
+    <div id="note-editor-status" class="notes-status" role="status"></div>
+  </form>
+</dialog>
+<dialog id="notes-manager" class="help" aria-labelledby="notes-title">
+  <div class="help-head"><h2 id="notes-title">Notes</h2><button type="button" id="notes-close" aria-label="Close notes manager">×</button></div>
+  <div class="notes-body">
+    <p id="notes-storage" class="notes-status" role="status"></p>
+    <p class="hint">Notes are separate from the report. Export notes before moving it or clearing browser data.</p>
+    <div class="notes-actions">
+      <button type="button" class="small" id="notes-export">Export notes</button>
+      <button type="button" class="small" id="notes-import">Import notes</button>
+      <button type="button" class="small" id="notes-clear" disabled>Clear all notes</button>
+      <input type="file" id="notes-file" accept=".json,application/json" hidden>
+    </div>
+    <div class="table-tools"><input type="search" id="notes-search" placeholder="Search notes" aria-label="Search notes"></div>
+    <div id="notes-import-status" class="notes-status" role="status"></div>
+    <div id="notes-list" class="notes-list"></div>
+  </div>
+</dialog>
+<dialog id="notes-conflicts" class="help" aria-labelledby="notes-conflict-title">
+  <div class="help-head"><h2 id="notes-conflict-title">Review imported notes</h2><button type="button" id="notes-conflict-close" aria-label="Cancel import">×</button></div>
+  <div class="notes-body">
+    <p>New notes will be merged. Conflicts keep your existing note unless you select Replace.</p>
+    <div id="notes-conflict-list"></div>
+    <div class="notes-actions"><button type="button" class="small" id="notes-merge">Apply import</button><button type="button" class="small" id="notes-import-cancel">Cancel</button></div>
+  </div>
 </dialog>
 
 <template id="help-tab1" data-title="Help: Per user access">
@@ -386,6 +445,7 @@ async function loadEmbeddedData() {
       if (kind in FILES) raw[kind] = kind === 'estate' ? data : (data.Items || []);
     }
   }
+  initializeNotes();
   refresh();
 }
 
@@ -500,6 +560,15 @@ function viaLabel(chain) {
   return chain.length === 1 ? `Group: ${names[0]}` : `Group: ${names.at(-1)} (nested: ${names.join(' → ')})`;
 }
 
+function viaContent(chain, userKey) {
+  if (!chain.length) return entityText('principal', userKey, lookupUser(userKey)?.name || userKey, 'Directly to user');
+  const group = key => entityText('principal', key, groupName(key));
+  return chain.length === 1 ? ['Group: ', group(chain[0])] : [
+    'Group: ', group(chain.at(-1)), ' (nested: ',
+    ...chain.flatMap((key, i) => [i ? ' → ' : '', group(key)]), ')'
+  ];
+}
+
 function kindLabel(a) {
   if (a.kind === 'Permanent') return 'Active permanent';
   if (a.kind === 'Unknown') return 'Active (duration unknown; re-export to refresh PIM details)';
@@ -527,6 +596,366 @@ function scopeType(scope) {
   return [parts[0], ...parts.slice(1).filter((_, i) => i % 2 === 0)].join('/');
 }
 
+// ---------- portable notes ----------
+const Notes = {
+  items: new Map(), tenantId: '', storageKey: '', storageAvailable: false, warning: '',
+  selection: null, editing: null, pendingImport: null, observer: null, scheduled: false, dirty: new Set()
+};
+const noteKey = target => JSON.stringify([target.kind, target.key]);
+function noteTarget(kind, key, label) {
+  const canonical = kind === 'text' ? key.trim() : kind === 'role' ? norm(key).split('/').at(-1)
+    : kind === 'resource' && key.trim() === '/' ? '/' : norm(key);
+  return { kind, key: canonical, label: String(label || key).slice(0, 512) };
+}
+function entityText(kind, key, label, content = label) {
+  if (!key) return content;
+  const target = noteTarget(kind, key, label);
+  return el('span', { 'data-note-kind': target.kind, 'data-note-key': target.key, 'data-note-label': target.label }, content);
+}
+function roleText(name, id, content = name) {
+  const role = id || (raw.roles || []).find(r => r.Name.toLowerCase() === name.toLowerCase())?.Id;
+  return role ? entityText('role', role, name, content) : content;
+}
+function notesEnvelope(items = [...Notes.items.values()]) {
+  return { Kind: 'AzureAccessExplorerNotes', SchemaVersion: 1, TenantId: Notes.tenantId || null, ExportedAt: new Date().toISOString(), Notes: items };
+}
+function validateNotes(data) {
+  if (!data || data.Kind !== 'AzureAccessExplorerNotes' || data.SchemaVersion !== 1 ||
+      !(data.TenantId === null || typeof data.TenantId === 'string') || norm(data.TenantId || '') !== Notes.tenantId ||
+      typeof data.ExportedAt !== 'string' || !Number.isFinite(Date.parse(data.ExportedAt)) ||
+      !Array.isArray(data.Notes) || data.Notes.length > 2000) {
+    throw new Error('Invalid notes file, unsupported schema, different tenant, or more than 2,000 notes.');
+  }
+  const result = new Map();
+  for (const item of data.Notes) {
+    if (!item || !['principal', 'resource', 'role', 'text'].includes(item.kind) ||
+        typeof item.key !== 'string' || !item.key.trim() || item.key.length > 2048 ||
+        (item.kind === 'text' && item.key.length > 512) ||
+        typeof item.label !== 'string' || item.label.length > 512 ||
+        typeof item.body !== 'string' || !item.body.trim() || item.body.length > 8000 ||
+        ![item.createdAt, item.updatedAt].every(date => typeof date === 'string' &&
+          /^\d{4}-\d{2}-\d{2}T/.test(date) && Number.isFinite(Date.parse(date))) ||
+        Date.parse(item.updatedAt) < Date.parse(item.createdAt)) {
+      throw new Error('A note contains an invalid target, text, or timestamp. Nothing was imported.');
+    }
+    const target = noteTarget(item.kind, item.key, item.label);
+    if (!target.key) throw new Error('A note has an empty canonical target. Nothing was imported.');
+    const clean = { ...target, body: item.body, createdAt: item.createdAt, updatedAt: item.updatedAt };
+    const key = noteKey(clean);
+    if (result.has(key) && result.get(key).body !== clean.body) throw new Error('The file contains conflicting duplicate notes.');
+    result.set(key, clean);
+  }
+  return result;
+}
+function updateNotesStatus() {
+  const status = Notes.warning || (Notes.storageAvailable ? 'Notes autosave in this browser.' : 'Notes are in memory only. Export before closing.');
+  const scope = Notes.tenantId ? `Tenant: ${Notes.tenantId}` : 'Tenant ID missing: notes use report-local storage.';
+  $('#notes-storage').textContent = `${scope}\n${status}`;
+  $('#notes-storage').classList.toggle('warning', !!Notes.warning || !Notes.storageAvailable);
+  $('#notes-warning').hidden = !Notes.warning;
+  $('#notes-warning').textContent = Notes.warning ? 'Notes not saved locally — export before closing.' : '';
+  $('#notes-warning').title = Notes.warning;
+  $('#notes-button').textContent = `Notes (${Notes.items.size})`;
+}
+function initializeNotes() {
+  Notes.tenantId = norm($('#embedded-data')?.dataset.tenantId || '');
+  Notes.storageKey = `aae-notes-v1:${Notes.tenantId || 'report:' + location.href.split('#')[0]}`;
+  try {
+    const stored = localStorage.getItem(Notes.storageKey);
+    if (stored) Notes.items = validateNotes(JSON.parse(stored));
+    const probe = Notes.storageKey + ':probe';
+    localStorage.setItem(probe, '1');
+    localStorage.removeItem(probe);
+    Notes.storageAvailable = true;
+  } catch (error) {
+    Notes.warning = `Could not load or use browser note storage: ${error.message}. Existing stored data was not overwritten. Export notes before closing.`;
+  }
+  updateNotesStatus();
+}
+function persistNotes() {
+  if (Notes.storageAvailable) {
+    try { localStorage.setItem(Notes.storageKey, JSON.stringify(notesEnvelope())); }
+    catch (error) {
+      Notes.storageAvailable = false;
+      Notes.warning = `Autosave failed: ${error.message}. Your latest notes are in memory only; export them before closing.`;
+    }
+  }
+  updateNotesStatus();
+  renderNotesManager();
+  scheduleAnnotations(document.querySelector('main'));
+}
+function overlayVisible(element) {
+  return element.matches(':popover-open');
+}
+function hideNoteOverlay(element) {
+  if (overlayVisible(element)) element.hidePopover();
+}
+function positionNoteOverlay(element, rect) {
+  element.style.left = '0px';
+  element.style.top = '0px';
+  if (!overlayVisible(element)) element.showPopover();
+  const size = element.getBoundingClientRect();
+  element.style.left = `${Math.max(8, Math.min(rect.left, innerWidth - size.width - 8))}px`;
+  const below = rect.bottom + 8;
+  element.style.top = `${Math.max(8, below + size.height <= innerHeight ? below : Math.min(rect.top - size.height - 8, innerHeight - size.height - 8))}px`;
+}
+function clearNoteSelection() {
+  Notes.selection = null;
+  hideNoteOverlay($('#note-add'));
+}
+function showNotePreview(note, element) {
+  $('#note-preview').textContent = `${note.label || note.key}\n${note.body}`;
+  positionNoteOverlay($('#note-preview'), element.getBoundingClientRect());
+}
+function markerFor(note) {
+  const button = el('button', {
+    class: 'note-marker', type: 'button', text: '✎',
+    'aria-label': `Note for ${note.label || note.key}`, 'data-note-marker': noteKey(note)
+  });
+  const preview = () => {
+    const current = Notes.items.get(noteKey(note));
+    if (!current) return;
+    button.setAttribute('aria-describedby', 'note-preview');
+    showNotePreview(current, button);
+  };
+  const hide = () => {
+    hideNoteOverlay($('#note-preview'));
+    button.removeAttribute('aria-describedby');
+  };
+  button.addEventListener('mouseenter', preview);
+  button.addEventListener('focus', preview);
+  button.addEventListener('mouseleave', hide);
+  button.addEventListener('blur', hide);
+  ['pointerdown', 'mousedown', 'dblclick'].forEach(type => button.addEventListener(type, e => {
+    e.stopPropagation();
+    if (type === 'mousedown' && button.closest('.combo')) e.preventDefault();
+  }));
+  button.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); hide(); openNoteEditor(note); });
+  return button;
+}
+function annotateReport(root) {
+  if (!root?.isConnected) return;
+  const main = document.querySelector('main');
+  if (!main.contains(root)) return;
+  root.querySelectorAll('.note-marker').forEach(marker => marker.remove());
+  root.querySelectorAll('.note-text').forEach(span => span.replaceWith(...span.childNodes));
+  root.normalize();
+  const entities = [...root.querySelectorAll('[data-note-kind]')];
+  if (root.matches('[data-note-kind]')) entities.unshift(root);
+  for (const element of entities) {
+    const target = { kind: element.dataset.noteKind, key: element.dataset.noteKey };
+    const note = Notes.items.get(noteKey(target));
+    if (note) element.append(markerFor(note));
+  }
+  const textNotes = [...Notes.items.values()].filter(note => note.kind === 'text').sort((a, b) => b.key.length - a.key.length || a.key.localeCompare(b.key));
+  if (!textNotes.length) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (!node.nodeValue.trim() || parent.closest('button, input, textarea, select, script, style, template, .controls, .help-bar, .note-marker, .note-text, [contenteditable]')) return NodeFilter.FILTER_REJECT;
+      const entity = parent.closest('[data-note-kind]');
+      if (entity && Notes.items.has(noteKey({ kind: entity.dataset.noteKind, key: entity.dataset.noteKey }))) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const text = node.nodeValue;
+    let offset = 0;
+    const fragment = document.createDocumentFragment();
+    let changed = false;
+    while (offset < text.length) {
+      let next = null;
+      for (const note of textNotes) {
+        const index = text.indexOf(note.key, offset);
+        if (index >= 0 && (!next || index < next.index)) next = { note, index };
+      }
+      if (!next) { fragment.append(document.createTextNode(text.slice(offset))); break; }
+      fragment.append(document.createTextNode(text.slice(offset, next.index)));
+      const span = el('span', { class: 'note-text', 'data-text-note-key': next.note.key }, next.note.key);
+      fragment.append(span, markerFor(next.note));
+      offset = next.index + next.note.key.length;
+      changed = true;
+    }
+    if (changed) node.replaceWith(fragment);
+  }
+}
+function scheduleAnnotations(root) {
+  if (!root || !document.querySelector('main').contains(root)) return;
+  Notes.dirty.add(root.nodeType === Node.ELEMENT_NODE ? root : root.parentElement);
+  if (Notes.scheduled) return;
+  Notes.scheduled = true;
+  requestAnimationFrame(() => {
+    Notes.scheduled = false;
+    const roots = [...Notes.dirty].filter(root => root.isConnected);
+    Notes.dirty.clear();
+    Notes.observer.disconnect();
+    try {
+      hideNoteOverlay($('#note-preview'));
+      for (const root of roots) if (!roots.some(other => other !== root && other.contains(root))) annotateReport(root);
+      if (Notes.selection && !Notes.selection.range.startContainer.isConnected) clearNoteSelection();
+    } finally { Notes.observer.observe(document.querySelector('main'), { childList: true, subtree: true }); }
+  });
+}
+function selectionNoteTarget() {
+  const selection = getSelection();
+  if (!selection || selection.isCollapsed || !selection.rangeCount || document.querySelector('dialog[open]')) return null;
+  const range = selection.getRangeAt(0);
+  const start = range.startContainer.nodeType === Node.ELEMENT_NODE ? range.startContainer : range.startContainer.parentElement;
+  const end = range.endContainer.nodeType === Node.ELEMENT_NODE ? range.endContainer : range.endContainer.parentElement;
+  const main = document.querySelector('main');
+  if (!main.contains(start) || !main.contains(end) || start.closest('input, textarea, select, button, .help-bar, .controls') ||
+      end.closest('input, textarea, select, button, .help-bar, .controls')) return null;
+  const text = selection.toString().trim();
+  if (!text) return null;
+  const first = start.closest('[data-note-kind]');
+  const last = end.closest('[data-note-kind]');
+  let target = noteTarget('text', text, text);
+  const common = range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+  const entities = first && last ? [...common.querySelectorAll('[data-note-kind]')].filter(element => range.intersectsNode(element)) : [];
+  if (first && last && first.dataset.noteKind === last.dataset.noteKind && first.dataset.noteKey === last.dataset.noteKey &&
+      entities.every(element => element.dataset.noteKind === first.dataset.noteKind && element.dataset.noteKey === first.dataset.noteKey)) {
+    target = noteTarget(first.dataset.noteKind, first.dataset.noteKey, first.dataset.noteLabel);
+  }
+  if (target.kind === 'text' && target.key.length > 512) return null;
+  return { target, range: range.cloneRange() };
+}
+function openNoteEditor(target) {
+  clearNoteSelection();
+  const existing = Notes.items.get(noteKey(target));
+  Notes.editing = existing || target;
+  $('#note-editor-title').textContent = existing ? 'Edit note' : 'Add note';
+  $('#note-target').textContent = `${target.kind === 'text' ? 'Exact text' : target.kind + ' ID'}: ${target.key}\n${target.label}`;
+  $('#note-body').value = existing?.body || '';
+  $('#note-delete').hidden = !existing;
+  $('#note-editor-status').textContent = Notes.storageAvailable ? 'Saved locally; export notes to transfer them.' : 'Browser storage unavailable. Export notes before closing.';
+  $('#note-editor').showModal();
+  $('#note-body').focus();
+}
+function deleteNote(target) {
+  if (!confirm(`Delete the note for "${target.label || target.key}"?`)) return false;
+  Notes.items.delete(noteKey(target));
+  persistNotes();
+  return true;
+}
+function renderNotesManager() {
+  $('#notes-clear').disabled = Notes.items.size === 0;
+  const query = $('#notes-search').value.trim().toLowerCase();
+  const notes = [...Notes.items.values()].filter(note => `${note.label}\n${note.key}\n${note.body}`.toLowerCase().includes(query))
+    .sort((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key));
+  $('#notes-list').replaceChildren(...notes.map(note => el('article', null,
+    el('h3', { text: note.label || note.key }), el('div', { class: 'hint note-target', text: `${note.kind}: ${note.key}` }),
+    el('div', { class: 'note-content', text: note.body }),
+    el('div', { class: 'notes-actions' },
+      el('button', { type: 'button', class: 'small', text: 'Edit', onclick: () => openNoteEditor(note) }),
+      el('button', { type: 'button', class: 'small', text: 'Delete', onclick: () => deleteNote(note) })))));
+  if (!notes.length) $('#notes-list').append(el('p', { class: 'hint', text: Notes.items.size ? 'No matching notes.' : 'No notes yet. Select text in the report and choose Add note.' }));
+}
+function applyNotesImport(incoming, replacements = new Set()) {
+  const merged = new Map(Notes.items);
+  for (const [key, note] of incoming) if (!merged.has(key) || replacements.has(key)) merged.set(key, note);
+  if (merged.size > 2000) throw new Error('The merged collection exceeds 2,000 notes.');
+  Notes.items = merged;
+  persistNotes();
+  $('#notes-import-status').textContent = 'Notes imported. Existing notes were kept unless replacement was selected.';
+}
+async function importNotesFile(file) {
+  if (!file) return;
+  try {
+    if (file.size > 64 * 1024 * 1024) throw new Error('Notes files must be 64 MB or smaller.');
+    const incoming = validateNotes(JSON.parse(await file.text()));
+    const conflicts = [...incoming].filter(([key, note]) => Notes.items.has(key) && Notes.items.get(key).body !== note.body);
+    if (!conflicts.length) { applyNotesImport(incoming); return; }
+    Notes.pendingImport = incoming;
+    $('#notes-conflict-list').replaceChildren(...conflicts.map(([key, note]) => el('div', { class: 'note-conflict' },
+      el('h3', { text: note.label || note.key }),
+      el('div', { class: 'hint note-target', text: `${note.kind}: ${note.key}` }),
+      el('p', { text: 'Existing note' }), el('div', { class: 'note-content', text: Notes.items.get(key).body }),
+      el('p', { text: 'Imported note' }), el('div', { class: 'note-content', text: note.body }),
+      el('label', null, el('input', { type: 'checkbox', 'data-replace-note': key }), ' Replace existing note'))));
+    $('#notes-conflicts').showModal();
+  } catch (error) { $('#notes-import-status').textContent = `Import failed: ${error.message}`; }
+}
+function wireNotes() {
+  Notes.observer = new MutationObserver(records => {
+    for (const record of records) scheduleAnnotations(record.target);
+  });
+  Notes.observer.observe(document.querySelector('main'), { childList: true, subtree: true });
+  const noteElement = target => {
+    const element = target.closest('[data-note-kind], [data-text-note-key]');
+    if (!element) return null;
+    const key = element.hasAttribute('data-text-note-key')
+      ? noteKey({ kind: 'text', key: element.dataset.textNoteKey })
+      : noteKey({ kind: element.dataset.noteKind, key: element.dataset.noteKey });
+    const note = Notes.items.get(key);
+    return note ? { element, note } : null;
+  };
+  document.querySelector('main').addEventListener('mouseover', e => {
+    const match = noteElement(e.target);
+    if (match) showNotePreview(match.note, match.element);
+  });
+  document.querySelector('main').addEventListener('mouseout', e => {
+    const match = noteElement(e.target);
+    if (match && !match.element.contains(e.relatedTarget)) hideNoteOverlay($('#note-preview'));
+  });
+  document.addEventListener('selectionchange', () => {
+    if (document.activeElement === $('#note-add')) return;
+    const selection = selectionNoteTarget();
+    if (!selection) { clearNoteSelection(); return; }
+    Notes.selection = selection;
+    $('#note-add').textContent = Notes.items.has(noteKey(selection.target)) ? 'Edit note' : 'Add note';
+    positionNoteOverlay($('#note-add'), selection.range.getBoundingClientRect());
+  });
+  $('#note-add').addEventListener('mousedown', e => e.preventDefault());
+  $('#note-add').addEventListener('click', () => {
+    if (Notes.selection?.range.startContainer.isConnected) openNoteEditor(Notes.selection.target);
+  });
+  $('#notes-button').addEventListener('click', () => { clearNoteSelection(); renderNotesManager(); updateNotesStatus(); $('#notes-manager').showModal(); });
+  $('#notes-close').addEventListener('click', () => $('#notes-manager').close());
+  $('#notes-search').addEventListener('input', renderNotesManager);
+  $('#note-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const body = $('#note-body').value.trim();
+    if (!body || !Notes.editing) return;
+    const existing = Notes.items.get(noteKey(Notes.editing));
+    if (!existing && Notes.items.size >= 2000) { $('#note-editor-status').textContent = 'Limit reached: export and remove notes before adding more (2,000 maximum).'; return; }
+    const now = new Date(Math.max(Date.now(), existing ? Date.parse(existing.updatedAt) : 0)).toISOString();
+    Notes.items.set(noteKey(Notes.editing), { ...Notes.editing, body, createdAt: existing?.createdAt || now, updatedAt: now });
+    persistNotes();
+    $('#note-editor').close();
+    getSelection()?.removeAllRanges();
+  });
+  ['note-editor-close', 'note-cancel'].forEach(id => $('#' + id).addEventListener('click', () => $('#note-editor').close()));
+  $('#note-delete').addEventListener('click', () => { if (deleteNote(Notes.editing)) $('#note-editor').close(); });
+  $('#notes-export').addEventListener('click', () => saveFile(JSON.stringify(notesEnvelope(), null, 2), 'AzureAccessExplorer-notes.json', 'Report notes', 'application/json', '.json'));
+  $('#notes-import').addEventListener('click', () => $('#notes-file').click());
+  $('#notes-clear').addEventListener('click', () => {
+    if (!Notes.items.size || !confirm(`Clear all ${Notes.items.size} notes for this tenant/report, including notes hidden by the search filter? This cannot be undone. Export notes first if you want a backup.`)) return;
+    Notes.items.clear();
+    Notes.pendingImport = null;
+    Notes.editing = null;
+    clearNoteSelection();
+    hideNoteOverlay($('#note-preview'));
+    $('#notes-search').value = '';
+    persistNotes();
+    $('#notes-import-status').textContent = 'All notes cleared. Previously exported notes files are unchanged.';
+  });
+  $('#notes-file').addEventListener('change', async e => { await importNotesFile(e.target.files[0]); e.target.value = ''; });
+  $('#notes-merge').addEventListener('click', () => {
+    if (!Notes.pendingImport) return;
+    try {
+      const replacements = new Set([...$('#notes-conflict-list').querySelectorAll('input:checked')].map(input => input.dataset.replaceNote));
+      applyNotesImport(Notes.pendingImport, replacements);
+      $('#notes-conflicts').close();
+    } catch (error) { $('#notes-import-status').textContent = `Import failed: ${error.message}`; $('#notes-conflicts').close(); }
+  });
+  ['notes-conflict-close', 'notes-import-cancel'].forEach(id => $('#' + id).addEventListener('click', () => $('#notes-conflicts').close()));
+  $('#notes-conflicts').addEventListener('close', () => { Notes.pendingImport = null; });
+  document.addEventListener('scroll', () => { clearNoteSelection(); hideNoteOverlay($('#note-preview')); }, true);
+  window.addEventListener('resize', () => { clearNoteSelection(); hideNoteOverlay($('#note-preview')); });
+}
+
 // ---------- components ----------
 function createTree(container, onSelect) {
   container.replaceChildren();
@@ -539,7 +968,7 @@ function createTree(container, onSelect) {
   const build = n => {
     const caret = el('span', { class: 'caret' + (n.children.length ? '' : ' leaf'), text: '▾' });
     const row = el('div', { class: 'node', title: n.rawId },
-      caret, el('span', { text: typeIcon(n.type) }), el('span', { text: n.name }), el('span', { class: 'type', text: typeLabel(n.type) }),
+      caret, el('span', { text: typeIcon(n.type) }), entityText('resource', n.rawId, n.name), el('span', { class: 'type', text: typeLabel(n.type) }),
       el('span', { class: 'highlight-notice', text: '!', role: 'img', 'aria-label': 'Highlighted resources inside this collapsed branch', title: 'Highlighted resources inside this collapsed branch' }));
     const li = el('li', { class: n.type === 'ManagementGroup' ? null : 'collapsed' }, row);
     caret.addEventListener('click', e => { e.stopPropagation(); li.classList.toggle('collapsed'); });
@@ -591,8 +1020,12 @@ function createCombo(host, placeholderText, onSelect) {
     filtered = items.filter(i => !q || i.search.includes(q));
     const shown = filtered.slice(0, 200);
     list.replaceChildren(...shown.map((it, idx) =>
-      el('div', { class: 'opt' + (idx === active ? ' active' : ''), onmousedown: e => { e.preventDefault(); pick(it); } },
-        it.label, it.sub ? el('small', { text: it.sub }) : null)));
+      el('div', { class: 'opt' + (idx === active ? ' active' : ''), onmousedown: e => {
+        if (e.target.closest('.note-marker')) return;
+        e.preventDefault(); pick(it);
+      } },
+        entityText('principal', it.key, it.label),
+        it.sub ? el('small', null, entityText('principal', it.key, it.label, it.sub)) : null)));
     if (filtered.length > shown.length) list.append(el('div', { class: 'more', text: `${filtered.length - shown.length} more – keep typing to narrow down` }));
     if (!filtered.length) list.append(el('div', { class: 'more', text: items.length ? 'No matches' : 'No users loaded' }));
     list.querySelector('.opt.active')?.scrollIntoView({ block: 'nearest' });
@@ -601,7 +1034,10 @@ function createCombo(host, placeholderText, onSelect) {
 
   input.addEventListener('focus', () => { active = -1; input.select(); render(''); root.classList.add('open'); });
   input.addEventListener('input', () => { active = -1; render(input.value); root.classList.add('open'); });
-  input.addEventListener('blur', () => { root.classList.remove('open'); input.value = current ? current.label : ''; });
+  input.addEventListener('blur', e => {
+    if (e.relatedTarget?.closest('.note-marker') && root.contains(e.relatedTarget)) return;
+    root.classList.remove('open'); input.value = current ? current.label : '';
+  });
   input.addEventListener('keydown', e => {
     const max = Math.min(filtered.length, 200) - 1;
     if (e.key === 'ArrowDown') { active = Math.min(active + 1, max); render(input.value); e.preventDefault(); }
@@ -630,7 +1066,11 @@ function userItems(list) {
 }
 
 function resourceCard(container, n) {
-  show(container, kv([['Name', n.name], ['Resource ID', el('span', { class: 'mono', text: n.rawId })], ['Type', typeLabel(n.type)]]));
+  show(container, kv([
+    ['Name', entityText('resource', n.rawId, n.name)],
+    ['Resource ID', entityText('resource', n.rawId, n.name, el('span', { class: 'mono', text: n.rawId }))],
+    ['Type', typeLabel(n.type)]
+  ]));
 }
 
 function resourceSearch(tree, inputId) {
@@ -699,9 +1139,12 @@ function t1SelectUser(item) {
   else {
     const groups = [...(M.memberOf.get(T1.user.key) || [])].map(groupName);
     show($('#t1-user'), kv([
-      ['Display name', T1.user.name], ['UPN', T1.user.upn], ['User type', T1.user.type],
-      ['Object ID', el('span', { class: 'mono', text: T1.user.id })],
-      ['Groups', groups.length ? groups.sort().join(', ') : 'None'],
+      ['Display name', entityText('principal', T1.user.id, T1.user.name)],
+      ['UPN', entityText('principal', T1.user.id, T1.user.name, T1.user.upn)], ['User type', T1.user.type],
+      ['Object ID', entityText('principal', T1.user.id, T1.user.name, el('span', { class: 'mono', text: T1.user.id }))],
+      ['Groups', groups.length ? [...M.memberOf.get(T1.user.key)].sort((a, b) => groupName(a).localeCompare(groupName(b))).flatMap((key, i) => [
+        i ? ', ' : '', entityText('principal', key, groupName(key))
+      ]) : 'None'],
       M.groups.size && ['Nested groups', String(T1.principals.size - 1 - groups.length)]
     ]));
   }
@@ -727,12 +1170,12 @@ function t1SelectNode(n) {
   resourceCard($('#t1-resource'), n);
   show($('#t1-access'), matches.map(a => el('div', { class: 'assignment' },
     el('div', { class: 'role' },
-      el('a', { href: '#', class: 'role-link', title: 'Show in Roles', onclick: e => { e.preventDefault(); openRole(a.role); } }, a.role),
+      roleText(a.role, a.roleDefinitionId, el('a', { href: '#', class: 'role-link', title: 'Show in Roles', onclick: e => { e.preventDefault(); openRole(a.role); } }, a.role)),
       el('span', { class: 'badge ' + a.kind, text: ({ Active: 'Active time-bound', Permanent: 'Active permanent' })[a.kind] || a.kind })),
     kv([
-      ['Assignment', a.inherited ? `Inherited from ${scopeName(a)} (${scopeType(a.scope)})` : 'Direct'],
-      ['Scope', el('span', { class: 'mono', text: a.scope })],
-      ['Granted to', viaLabel(T1.principals.get(a.principalKey))],
+      ['Assignment', a.inherited ? ['Inherited from ', entityText('resource', a.scope, scopeName(a)), ` (${scopeType(a.scope)})`] : 'Direct'],
+      ['Scope', entityText('resource', a.scope, scopeName(a), el('span', { class: 'mono', text: a.scope }))],
+      ['Granted to', viaContent(T1.principals.get(a.principalKey), T1.user.key)],
       ['Status', kindLabel(a)],
       a.startTime && ['Start time', fmtDate(a.startTime)],
       a.assignmentType && ['PIM assignment type', a.assignmentType],
@@ -757,11 +1200,11 @@ function t2RenderAccess() {
   const principals = new Map();
   for (const a of n.assignments) {
     if (!inherited && a.inherited) continue;
-    if (!principals.has(a.principalKey)) principals.set(a.principalKey, { key: a.principalKey, name: principalName(a), id: a.principalId, type: a.principalType, roles: new Set() });
-    principals.get(a.principalKey).roles.add(`${a.role} (${kindLabel(a)})`);
+    if (!principals.has(a.principalKey)) principals.set(a.principalKey, { key: a.principalKey, name: principalName(a), id: a.principalId, type: a.principalType, roles: new Map() });
+    principals.get(a.principalKey).roles.set(`${a.role} (${kindLabel(a)})`, a);
   }
   const { key, dir } = T2.sort;
-  const sortValue = p => key === 'role' ? [...p.roles].sort().join(', ') : p[key];
+  const sortValue = p => key === 'role' ? [...p.roles.keys()].sort().join(', ') : p[key];
   const list = [...principals.values()].sort((a, b) => dir * String(sortValue(a)).localeCompare(String(sortValue(b))));
   if (!list.length) return placeholder($('#t2-access'), 'No access assignments.');
   show($('#t2-access'), el('table', { class: 'grid' },
@@ -775,12 +1218,12 @@ function t2RenderAccess() {
       el('th', { text: 'Granted via' }))),
     el('tbody', null, list.map(p => el('tr', null,
       el('td', null,
-        /^user$/i.test(p.type)
+        entityText('principal', p.id, p.name, /^user$/i.test(p.type)
           ? el('a', { href: '#', class: 'user-link', title: 'Show in Per user access', onclick: e => { e.preventDefault(); openUserAccess(p.key); } }, p.name)
-          : p.name,
+          : p.name),
         el('span', { class: 'badge', text: p.type })),
-      el('td', null, [...p.roles].sort().map((r, i) => [i ? el('br') : null, r])),
-      el('td', { class: 'id', text: p.id }),
+      el('td', null, [...p.roles.keys()].sort().map((r, i) => [i ? el('br') : null, roleText(p.roles.get(r).role, p.roles.get(r).roleDefinitionId, r)])),
+      el('td', { class: 'id' }, entityText('principal', p.id, p.name, p.id)),
       el('td', { text: /^(group|foreigngroup)$/i.test(p.type) || M.groups.has(p.key) ? 'Group' : 'Direct' }))))));
 }
 
@@ -932,7 +1375,8 @@ function t3SelectUser(item) {
   const principals = principalsFor(item.key);
   T3.rows = M.assignments.filter(a => principals.has(a.principalKey)).map(a => ({
     name: scopeName(a), type: scopeType(a.scope), id: a.scope, role: a.role,
-    status: kindLabel(a), via: viaLabel(principals.get(a.principalKey))
+    status: kindLabel(a), via: viaLabel(principals.get(a.principalKey)), assignment: a,
+    chain: principals.get(a.principalKey), userKey: item.key
   }));
   t3Render();
 }
@@ -950,7 +1394,10 @@ function t3Render() {
     el('thead', null, el('tr', null, T3_COLUMNS.map(([k, label]) =>
       el('th', { class: 'sortable', onclick: () => { T3.sort = { key: k, dir: T3.sort.key === k ? -T3.sort.dir : 1 }; t3Render(); } },
         label + (k === key ? (dir === 1 ? ' ▲' : ' ▼') : ''))))),
-    el('tbody', null, rows.map(r => el('tr', null, T3_COLUMNS.map(([k]) => el('td', { class: k === 'id' ? 'id' : null, text: r[k] })))))));
+    el('tbody', null, rows.map(r => el('tr', null, T3_COLUMNS.map(([k]) => el('td', { class: k === 'id' ? 'id' : null },
+      k === 'name' || k === 'id' ? entityText('resource', r.assignment.scope, r.name, r[k])
+        : k === 'role' ? roleText(r.role, r.assignment.roleDefinitionId)
+          : k === 'via' ? viaContent(r.chain, r.userKey) : r[k])))))));
 }
 
 function renderTab3() {
@@ -979,10 +1426,16 @@ function t4Show() {
   const section = (title, value) => {
     const items = value || [];
     return el('div', { class: 'perm-section' }, el('h4', { text: `${title} (${items.length})` }),
-      items.length ? el('ul', { class: 'perm' }, items.map(i => el('li', { text: i }))) : el('div', { class: 'hint', text: 'None' }));
+      items.length ? el('ul', { class: 'perm' }, items.map(i => el('li', null,
+        title === 'Assignable scopes' ? entityText('resource', i, M.nodes.get(norm(i))?.name || i, i) : i
+      ))) : el('div', { class: 'hint', text: 'None' }));
   };
   show($('#t4-role'),
-    kv([['Name', role.Name], ['ID', el('span', { class: 'mono', text: role.Id })], ['Custom role', role.IsCustom === true ? 'Yes' : 'No'], ['Description', role.Description || 'Not provided']]),
+    kv([
+      ['Name', entityText('role', role.Id, role.Name)],
+      ['ID', entityText('role', role.Id, role.Name, el('span', { class: 'mono', text: role.Id }))],
+      ['Custom role', role.IsCustom === true ? 'Yes' : 'No'], ['Description', role.Description || 'Not provided']
+    ]),
     section('Actions', role.Actions), section('NotActions', role.NotActions),
     section('DataActions', role.DataActions), section('NotDataActions', role.NotDataActions),
     section('Assignable scopes', role.AssignableScopes));
@@ -1001,7 +1454,7 @@ function t4Show() {
   show($('#t4-assignments'), el('table', { class: 'grid' },
     el('thead', null, el('tr', null, el('th', { text: 'Location' }), el('th', { text: 'Granted to' }))),
     el('tbody', null, assignments.map(a => el('tr', null,
-      el('td', null, el('a', {
+      el('td', null, entityText('resource', a.scope, scopeName(a), el('a', {
         href: '#', class: 'role-link', title: a.scope,
         onclick: e => {
           e.preventDefault();
@@ -1011,8 +1464,8 @@ function t4Show() {
           t2SelectNode(node);
           T2.tree.rows.get(node.id).row.scrollIntoView({ block: 'nearest' });
         }
-      }, scopeName(a))),
-      el('td', { text: principalName(a) }))))));
+      }, scopeName(a)))),
+      el('td', null, entityText('principal', a.principalId, principalName(a))))))));
 }
 
 // ---------- wiring ----------
@@ -1132,6 +1585,8 @@ $('#t4-select').addEventListener('change', t4Show);
 document.querySelectorAll('[data-expand]').forEach(b => b.addEventListener('click', () => (b.dataset.expand === 't1' ? T1 : T2).tree.setAll(false)));
 document.querySelectorAll('[data-collapse]').forEach(b => b.addEventListener('click', () => (b.dataset.collapse === 't1' ? T1 : T2).tree.setAll(true)));
 function switchTab(id) {
+  clearNoteSelection();
+  hideNoteOverlay($('#note-preview'));
   document.querySelectorAll('nav.tabs button, .tab').forEach(x => x.classList.remove('active'));
   document.querySelector(`nav.tabs button[data-tab="${id}"]`).classList.add('active');
   $('#' + id).classList.add('active');
@@ -1158,6 +1613,7 @@ document.addEventListener('keydown', e => {
   if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || e.defaultPrevented ||
       e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing ||
       document.querySelector('dialog[open]') || document.body.classList.contains('resizing') ||
+      overlayVisible($('#note-add')) ||
       e.target.isContentEditable || e.target.closest('input, textarea, select, [role="separator"]')) return;
   const tabs = [...document.querySelectorAll('nav.tabs button')];
   const current = tabs.findIndex(tab => tab.classList.contains('active'));
@@ -1171,6 +1627,11 @@ document.querySelectorAll('[data-help]').forEach(b => b.addEventListener('click'
   const tpl = document.getElementById('help-' + b.dataset.help);
   $('#help-title').textContent = tpl.dataset.title;
   $('#help-body').replaceChildren(tpl.content.cloneNode(true));
+  $('#help-body').append(
+    el('h3', { text: 'Notes' }),
+    el('p', { text: 'Select a name, ID or other report text and choose Add note. Entity notes follow the same ID across tabs; other text notes match exact, case-sensitive text. A small pencil marker shows a note: hover or focus to preview, click to edit.' }),
+    el('p', { text: 'Use Notes in the header to search, edit, delete, export or import. Notes autosave in browser storage when available, but storage for files opened from disk depends on the browser. Export notes as JSON before moving the report or clearing browser data; import them at the new location. Notes are not included in Save report as and do not change access data.' })
+  );
   $('#help-dialog').showModal();
 }));
 $('#help-close').addEventListener('click', () => $('#help-dialog').close());
@@ -1180,6 +1641,7 @@ $('#about-btn').addEventListener('click', () => {
   $('#help-dialog').showModal();
 });
 $('#help-dialog').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+wireNotes();
 loadEmbeddedData();
 </script>
 </body>

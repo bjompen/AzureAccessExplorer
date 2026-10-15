@@ -99,6 +99,29 @@ You can choose another output folder by dot-sourcing the script and calling the 
 Start-AzureAccessExplorer -OutputPath 'C:\Reports\AzureAccess'
 ```
 
+## Notes and external findings
+
+Select a name or ID in the report and choose the floating **Add note** button. A single editor opens for your findings; there are no permanent text fields in access tables.
+
+Notes on a principal, resource or role follow its ID across the report. For example, identifying an unknown principal by Object ID annotates that same identity at other assignment locations, without confusing it with other entries named "Unknown user". Notes on other selected text match that exact, case-sensitive text. Selecting text across different entities creates a text note instead.
+
+A small pencil marker indicates a note. Hover over it or focus it with the keyboard to preview the findings; click it to edit. The **Notes** header button opens a searchable manager with edit, delete, export and import actions. Notes do not change entity names, resolve unknown principals, or affect access filters and exports.
+
+**Clear all notes** removes every note for the current tenant/report, including notes hidden by the search filter, only after confirmation. Export a backup first if needed; previously exported JSON files and notes for other tenants are unaffected.
+
+Notes autosave in tenant-scoped browser `localStorage`. Chrome, Edge, Firefox and Safari support this API, but its availability and persistence for reports opened from disk (`file://`) depend on browser settings. A different file path can have separate storage. Private browsing, cleared browser data, storage restrictions or quota limits can remove or prevent persistence. When autosave is unavailable, the report warns that notes remain in memory and must be exported before closing. Reports missing tenant metadata use report-local storage.
+
+To move findings to another location or browser:
+
+1. Open **Notes** and select **Export notes** to save a separate JSON file.
+2. Copy the HTML report and the notes JSON file.
+3. Open the copied report, select **Notes** > **Import notes**, and choose the JSON file.
+4. New notes are merged. Conflicting notes are shown side by side; existing notes are kept unless you explicitly select replacement. Cancelling conflict review changes nothing.
+
+Notes are **not embedded in the HTML**, including **Save report as**, and are not part of the compressed Azure/Entra exports. Import rejects invalid schemas or different tenants. Notes for entities absent from the current report remain in the manager for use with later reports. Limits are 2,000 notes, 8,000 characters per note, and 512 characters for selected-text targets.
+
+Notes are plain text and remain on your device; there is no server synchronization or encryption. Browser storage and exported JSON may contain sensitive findings, so handle them accordingly.
+
 ## Export scope and limitations
 
 - Azure assignments distinguish eligibility, active time-bound access (including PIM activations), and active permanent access. **Include eligible** and **Include current active** independently control eligibility and active time-bound access; permanent access remains visible. If PIM data is unavailable or matching is ambiguous, duration is shown as **Unknown**, not permanent. Unknown assignments remain visible and are skipped by Bicep export.
